@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trợ lý Solver</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical study tool, calm and exact, Vietnamese classroom
+   IDEA: Excel's Solver Parameters dialog turned into a worksheet you type into
+   PICTURE: the live result: big optimum figure + bars of the optimal plan
+   COLOUR and TYPE: Excel green field, white sheet, ink, coral for binding limits; Be Vietnam Pro + JetBrains Mono for the model
+   LAYOUT: green band with library; editor left, result right; stacks under 900px */
+:root{color-scheme:light dark;--bg:light-dark(#f6f8f6,#0e1611);--sheet:light-dark(#fff,#16211a);--ink:light-dark(#14201a,#e6efe9);--mut:light-dark(#5b6b62,#9cb0a4);--line:light-dark(#dfe6e1,#2a3a30);--g:#107c41;--g2:light-dark(#0b5e31,#5fd08f);--gsoft:light-dark(#e7f4ec,#173523);--acc:#ff5a36;--bad:light-dark(#b42318,#ff8a7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0;text-wrap:balance}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(4vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{background:var(--g);color:#fff;padding:22px 0 18px}
+.top h1{font-size:clamp(28px,4vw,40px);font-weight:800;letter-spacing:-.01em}
+.top p{margin:6px 0 0;max-width:68ch;color:#d9f2e3}
+.lib{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
+.chip{border:1px solid #ffffff55;background:transparent;color:#fff;border-radius:999px;padding:8px 14px;min-height:40px}
+.chip[aria-pressed=true]{background:#fff;color:var(--g);border-color:#fff;font-weight:700}
+.lib select{flex:1 1 320px;min-height:44px;border-radius:10px;border:0;padding:0 12px;font:inherit;font-size:16px;background:#fff;color:#14201a}
+</style>
+<header class="top">
+  <div class="wrap">
+    <h1>Trợ lý Solver</h1>
+    <p>Giải bài tối ưu tuyến tính và số nguyên ngay trên trình duyệt, cho kết quả giống Excel Solver (Simplex LP). Không gọi AI, không tốn token, chạy được cả khi offline.</p>
+    <div class="lib" role="group" aria-label="Thư viện bài">
+      <span>Chương:</span>
+      <div id="chips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+      <select id="pick" aria-label="Chọn bài"></select>
+    </div>
+  </div>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px;padding-block:20px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{font-size:20px;margin-bottom:10px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--sheet);color:var(--ink)}
+.btn.pri{background:var(--g);border-color:var(--g);color:#fff;font-weight:700}
+textarea{width:100%;min-height:420px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:12px;background:light-dark(#fbfdfb,#101912);color:var(--ink);font:14px/1.6 "JetBrains Mono",ui-monospace,monospace;tab-size:2}
+.hint{font-size:13px;color:var(--mut)}
+.err{color:var(--bad);font-weight:600;margin-top:8px;white-space:pre-wrap}
+</style>
+<main class="wrap main">
+  <section class="card" aria-labelledby="h-model">
+    <h2 id="h-model">Mô hình</h2>
+    <div class="hint" id="ptitle"></div>
+    <textarea id="src" spellcheck="false" aria-label="Mô hình bài toán"></textarea>
+    <div class="bar">
+      <button class="btn pri" id="go">Giải (Ctrl+Enter)</button>
+      <button class="btn" id="reset">Khôi phục đề mẫu</button>
+      <button class="btn" id="blank">Bài mới</button>
+      <span class="hint" id="ref"></span>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+<style>
+.status{display:inline-block;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700;background:var(--gsoft);color:var(--g2)}
+.status.no{background:light-dark(#fde8e4,#3a1612);color:var(--bad)}
+.big{font-size:clamp(36px,6vw,52px);font-weight:800;letter-spacing:-.02em;margin:6px 0 2px;font-variant-numeric:tabular-nums;color:var(--g2)}
+.say{margin:10px 0 0}
+.plan{margin-top:14px;display:grid;gap:6px}
+.pr{display:grid;grid-template-columns:minmax(80px,32%) 1fr auto;gap:10px;align-items:center;font-size:14px}
+.pr .t{height:14px;background:var(--gsoft);border-radius:4px;overflow:hidden}
+.pr .t i{display:block;height:100%;background:var(--g);border-radius:4px;transition:width .5s}
+.pr b{font-variant-numeric:tabular-nums;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{font-weight:700;color:var(--mut);font-size:13px}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tight{color:var(--acc);font-weight:700}
+details{margin-top:14px}summary{cursor:pointer;font-weight:700;min-height:32px}
+ol.steps{margin:8px 0 0;padding-left:20px}ol.steps li{margin:4px 0}
+code{font-family:"JetBrains Mono",monospace;font-size:13px;background:var(--gsoft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+  <section class="card" aria-labelledby="h-res" aria-live="polite">
+    <h2 id="h-res">Kết quả</h2>
+    <div id="out"><p class="hint">Chọn một bài ở trên hoặc gõ mô hình của bạn, rồi bấm Giải.</p></div>
+  </section>
+</main>
+
+<style>
+.help{padding-bottom:40px}
+.help .card{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px}
+.help h3{font-size:17px;margin-bottom:6px}
+.help pre{background:light-dark(#fbfdfb,#101912);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.6 "JetBrains Mono",monospace;overflow-x:auto;margin:0}
+.help ul{margin:0;padding-left:18px}
+footer{color:var(--mut);font-size:13px;padding-bottom:28px}
+</style>
+<section class="wrap help" aria-labelledby="h-help">
+  <div class="card">
+    <div>
+      <h3 id="h-help">Cách viết mô hình</h3>
+      <pre># dòng chú thích bắt đầu bằng #
+max: 6 x1 + 5.3 x2        # hoặc min:
+Giờ công: 6 x1 + 5 x2 &lt;= 4500
+Nguyên liệu: 3.2 x1 + 2.6 x2 &lt;= 1600
+x1 &lt;= 960                  # cận của 1 biến
+200 &lt;= x2 &lt;= 928          # cận 2 phía
+int x1, x2                 # biến nguyên
+bin d1..d20                # biến 0/1
+free no1..no10             # biến được âm
+label x1 = Thuốc 1         # tên hiển thị
+target 1000: 6 x1 + 5 x2   # như "Value Of"</pre>
+    </div>
+    <div>
+      <h3>Giống Excel Solver ở đâu</h3>
+      <ul>
+        <li>Mọi biến mặc định ≥ 0, giống ô <em>Make Unconstrained Variables Non-Negative</em>. Muốn biến được âm thì khai báo <code>free</code>.</li>
+        <li>Phần tuyến tính giải bằng simplex hai pha, phần số nguyên giải bằng nhánh cận, tương đương Simplex LP với Integer Optimality 0%.</li>
+        <li><code>int</code>, <code>bin</code> tương ứng ràng buộc int, bin trong Solver.</li>
+        <li>Báo <b>vô nghiệm</b> khi Solver nói "could not find a feasible solution", và <b>không bị chặn</b> khi Solver nói "values do not converge".</li>
+        <li>Mọi phép tính chạy trên máy bạn, không gửi dữ liệu đi đâu.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Mẹo lập mô hình</h3>
+      <ul>
+        <li>Mỗi ô thay đổi (changing cell) trong Excel là một biến ở đây.</li>
+        <li>Mỗi dòng SUMPRODUCT có <code>&lt;=</code>, <code>&gt;=</code> hoặc <code>=</code> là một ràng buộc. Đặt tên trước dấu <code>:</code> để dễ đọc kết quả.</li>
+        <li>Khi hệ số dính liền tên biến, viết có dấu cách: <code>2 e1</code>, vì <code>2e1</code> sẽ bị hiểu là 20.</li>
+        <li>Bài tài chính (chương 71): đặt biến dư nợ hay số dư cho từng kỳ rồi nối các kỳ bằng ràng buộc <code>=</code>.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+<footer class="wrap">Bài mẫu lấy từ Winston, <em>Microsoft Excel Data Analysis and Business Modeling</em> (7th ed.), chương 67–71. Đáp án tham chiếu đã đối chiếu với sách hoặc với bộ giải HiGHS.</footer>
+
+<script>
+// ===== LP/MILP engine: parser + two-phase simplex + branch & bound (no network, no tokens) =====
+const Engine = (() => {
+  const EPS = 1e-9;
+
+  function expandList(s) {
+    // "x1..x6, y, z3..z5"  ->  [x1..x6, y, z3, z4, z5]
+    const out = [];
+    for (const part of s.split(/[,\s]+/).filter(Boolean)) {
+      const m = part.match(/^([A-Za-z_][A-Za-z0-9_]*?)(\d+)\.\.(?:\1)?(\d+)$/);
+      if (m) {
+        const a = +m[2], b = +m[3];
+        for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.push(m[1] + i);
+      } else out.push(part);
+    }
+    return out;
+  }
+
+  // parse "6 x1 + 5.3*x2 - x3 + 12" -> {terms:{x1:6,x2:5.3,x3:-1}, k:12}
+  function parseExpr(s, line) {
+    const terms = {}; let k = 0;
+    const src = s.replace(/(\d)\s+(?=[A-Za-z_])/g, '$1*').replace(/\s+/g, '');
+    if (!src) return { terms, k };
+    const re = /([+-]?)((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)?(?:\*?((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?))?\*?([A-Za-z_][A-Za-z0-9_]*)?/y;
+    let pos = 0, first = true;
+    while (pos < src.length) {
+      re.lastIndex = pos;
+      const m = re.exec(src);
+      if (!m || m[0] === '' || (!first && !m[1])) throw new Error(`Dòng ${line}: không hiểu biểu thức gần "${src.slice(pos, pos + 12)}"`);
+      const sign = m[1] === '-' ? -1 : 1;
+      let c = m[2] !== undefined ? parseFloat(m[2]) : 1;
+      if (m[3] !== undefined) c *= parseFloat(m[3]);
+      if (m[2] === undefined && m[3] === undefined && !m[4]) throw new Error(`Dòng ${line}: thiếu số hoặc tên biến`);
+      if (m[4]) terms[m[4]] = (terms[m[4]] || 0) + sign * c;
+      else k += sign * c;
+      pos = re.lastIndex; first = false;
+    }
+    return { terms, k };
+  }
+
+  function parse(text) {
+    const model = { sense: 'max', target: null, obj: {}, objK: 0, cons: [], bounds: {}, int: new Set(), bin: new Set(), free: new Set(), order: [], names: {} };
+    const seen = new Set();
+    const touch = v => { if (!seen.has(v)) { seen.add(v); model.order.push(v); } };
+    let hasObj = false, autoN = 0;
+    const lines = text.split('\n');
+    lines.forEach((raw, i) => {
+      const ln = i + 1;
+      let s = raw.replace(/(#|\/\/).*$/, '').trim().replace(/;$/, '');
+      if (!s) return;
+      s = s.replace(/≤|=</g, '<=').replace(/≥|=>/g, '>=').replace(/−/g, '-');
+      let m;
+      if ((m = s.match(/^(int|integer|bin|binary|free|label)\s+(.+)$/i))) {
+        const kind = m[1].toLowerCase();
+        if (kind === 'label') { // label x1 = Thuốc 1
+          const mm = m[2].match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/);
+          if (mm) model.names[mm[1]] = mm[2].trim();
+          return;
+        }
+        for (const v of expandList(m[2])) {
+          if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(v)) throw new Error(`Dòng ${ln}: tên biến "${v}" không hợp lệ`);
+          touch(v);
+          if (kind.startsWith('int')) model.int.add(v);
+          else if (kind.startsWith('bin')) model.bin.add(v);
+          else model.free.add(v);
+        }
+        return;
+      }
+      if ((m = s.match(/^(max|maximize|min|minimize|target\s+(-?[\d.eE+]+))\s*:\s*(.*)$/i))) {
+        const kw = m[1].toLowerCase();
+        model.sense = kw.startsWith('max') ? 'max' : kw.startsWith('min') ? 'min' : 'target';
+        if (model.sense === 'target') model.target = parseFloat(m[2]);
+        const e = parseExpr(m[3], ln);
+        model.obj = e.terms; model.objK = e.k; hasObj = true;
+        Object.keys(e.terms).forEach(touch);
+        return;
+      }
+      let name = null;
+      if ((m = s.match(/^([^:<>=]+?)\s*:\s*(.+)$/))) { name = m[1].trim(); s = m[2]; }
+      const parts = s.split(/(<=|>=|=)/);
+      if (parts.length < 3) throw new Error(`Dòng ${ln}: thiếu dấu <=, >= hoặc =`);
+      const exprs = [], ops = [];
+      for (let j = 0; j < parts.length; j++) (j % 2 ? ops : exprs).push(j % 2 ? parts[j] : parseExpr(parts[j], ln));
+      for (let j = 0; j < ops.length; j++) {
+        const L = exprs[j], R = exprs[j + 1];
+        const terms = { ...L.terms };
+        for (const [v, c] of Object.entries(R.terms)) terms[v] = (terms[v] || 0) - c;
+        for (const v of Object.keys(terms)) if (Math.abs(terms[v]) < 1e-15) delete terms[v];
+        const rhs = R.k - L.k;
+        const vars = Object.keys(terms);
+        vars.forEach(touch);
+        if (!vars.length) throw new Error(`Dòng ${ln}: ràng buộc không có biến nào`);
+        let op = ops[j];
+        if (vars.length === 1 && !name && ops.length >= 1) {
+          const v = vars[0], c = terms[v]; let b = rhs / c;
+          if (c < 0 && op !== '=') op = op === '<=' ? '>=' : '<=';
+          const bd = model.bounds[v] || (model.bounds[v] = {});
+          if (op === '<=' || op === '=') bd.ub = Math.min(bd.ub ?? Infinity, b);
+          if (op === '>=' || op === '=') bd.lb = Math.max(bd.lb ?? -Infinity, b);
+          continue;
+        }
+        model.cons.push({ name: name ? (ops.length > 1 ? `${name} (${j + 1})` : name) : `R${++autoN}`, terms, op, rhs, line: ln });
+      }
+    });
+    if (!hasObj) throw new Error('Chưa có hàm mục tiêu: thêm dòng bắt đầu bằng "max:", "min:" hoặc "target 1000:"');
+    if (!model.order.length) throw new Error('Mô hình chưa có biến nào');
+    return model;
+  }
+
+  // ---- two-phase simplex on: max c·y, rows (A y op b), y >= 0
+  function simplex(A, ops, b, c, deadline) {
+    const m = A.length, n = c.length;
+    let nS = 0, nA = 0;
+    const rows = A.map((r, i) => {
+      let rr = r.slice(), op = ops[i], bb = b[i];
+      if (bb < 0) { rr = rr.map(x => -x); bb = -bb; op = op === '<=' ? '>=' : op === '>=' ? '<=' : '='; }
+      if (op !== '=') nS++;
+      if (op !== '<=') nA++;
+      return { rr, op, bb };
+    });
+    const N = n + nS + nA, W = N + 1;
+    const T = Array.from({ length: m + 1 }, () => new Float64Array(W));
+    const basis = new Int32Array(m);
+    const isArt = new Uint8Array(N);
+    let s = n, a = n + nS;
+    rows.forEach((r, i) => {
+      const t = T[i + 1];
+      for (let j = 0; j < n; j++) t[j] = r.rr[j];
+      t[N] = r.bb;
+      if (r.op === '<=') { t[s] = 1; basis[i] = s++; }
+      else if (r.op === '>=') { t[s++] = -1; t[a] = 1; isArt[a] = 1; basis[i] = a++; }
+      else { t[a] = 1; isArt[a] = 1; basis[i] = a++; }
+    });
+    let iters = 0;
+    function pivot(r, e) {
+      const pr = T[r], pv = pr[e];
+      for (let j = 0; j < W; j++) pr[j] /= pv;
+      for (let i = 0; i <= m; i++) {
+        if (i === r) continue;
+        const row = T[i], f = row[e];
+        if (Math.abs(f) > 1e-14) for (let j = 0; j < W; j++) row[j] -= f * pr[j];
+      }
+      basis[r - 1] = e;
+    }
+    function run(allowed) {
+      const limit = 200 * (m + N) + 5000;
+      while (true) {
+        if (++iters > limit || (iters % 200 === 0 && Date.now() > deadline)) return 'limit';
+        const bland = iters > 50 * (m + N);
+        let e = -1, best = -1e-9;
+        for (let j = 0; j < N; j++) {
+          if (!allowed(j)) continue;
+          const v = T[0][j];
+          if (v < best) { e = j; best = v; if (bland) break; }
+        }
+        if (e < 0) return 'optimal';
+        let r = -1, rat = Infinity;
+        for (let i = 1; i <= m; i++) {
+          const v = T[i][e];
+          if (v > EPS) {
+            const q = T[i][N] / v;
+            if (q < rat - 1e-12 || (Math.abs(q - rat) <= 1e-12 && basis[i - 1] < basis[r - 1])) { rat = q; r = i; }
+          }
+        }
+        if (r < 0) return 'unbounded';
+        pivot(r, e);
+      }
+    }
+    // phase 1
+    if (nA) {
+      for (let j = 0; j < W; j++) T[0][j] = 0;
+      for (let j = 0; j < N; j++) if (isArt[j]) T[0][j] = 1;
+      for (let i = 0; i < m; i++) if (isArt[basis[i]]) for (let j = 0; j < W; j++) T[0][j] -= T[i + 1][j];
+      const st = run(() => true);
+      if (st === 'limit') return { status: 'limit' };
+      if (-T[0][N] > 1e-9 * Math.max(1, ...b.map(Math.abs))) return { status: 'infeasible' };
+      for (let i = 0; i < m; i++) if (isArt[basis[i]]) {
+        let e = -1;
+        for (let j = 0; j < N; j++) if (!isArt[j] && Math.abs(T[i + 1][j]) > 1e-9) { e = j; break; }
+        if (e >= 0) pivot(i + 1, e);
+      }
+    }
+    // phase 2
+    for (let j = 0; j < W; j++) T[0][j] = 0;
+    for (let j = 0; j < n; j++) T[0][j] = -c[j];
+    for (let i = 0; i < m; i++) {
+      const f = T[0][basis[i]];
+      if (f !== 0) for (let j = 0; j < W; j++) T[0][j] -= f * T[i + 1][j];
+    }
+    const st = run(j => !isArt[j]);
+    if (st !== 'optimal') return { status: st };
+    const y = new Float64Array(n);
+    for (let i = 0; i < m; i++) if (basis[i] < n) y[basis[i]] = T[i + 1][N];
+    return { status: 'optimal', y, z: T[0][N] };
+  }
+
+  // LP with general bounds on original vars
+  function solveLP(P, lb, ub, deadline) {
+    const n = P.n, cols = []; // each original var -> {off, list:[[k,sign]]}
+    let k = 0; const extraRows = [];
+    const map = [];
+    for (let j = 0; j < n; j++) {
+      if (lb[j] > ub[j] + 1e-9) return { status: 'infeasible' };
+      if (isFinite(lb[j])) {
+        map.push({ off: lb[j], parts: [[k, 1]] });
+        if (isFinite(ub[j])) extraRows.push([k, ub[j] - lb[j]]);
+        k++;
+      } else if (isFinite(ub[j])) { map.push({ off: ub[j], parts: [[k, -1]] }); k++; }
+      else { map.push({ off: 0, parts: [[k, 1], [k + 1, -1]] }); k += 2; }
+    }
+    const A = [], ops = [], b = [];
+    P.rows.forEach(r => {
+      const row = new Array(k).fill(0); let rhs = r.rhs;
+      r.a.forEach((v, j) => { if (v) { rhs -= v * map[j].off; for (const [q, sg] of map[j].parts) row[q] += v * sg; } });
+      A.push(row); ops.push(r.op); b.push(rhs);
+    });
+    extraRows.forEach(([q, u]) => { const row = new Array(k).fill(0); row[q] = 1; A.push(row); ops.push('<='); b.push(u); });
+    const c = new Array(k).fill(0); let c0 = 0;
+    P.c.forEach((v, j) => { c0 += v * map[j].off; for (const [q, sg] of map[j].parts) c[q] += v * sg; });
+    const res = simplex(A, ops, b, c, deadline);
+    if (res.status !== 'optimal') return res;
+    const x = map.map(mp => mp.off + mp.parts.reduce((s, [q, sg]) => s + sg * res.y[q], 0));
+    return { status: 'optimal', x, z: res.z + c0 };
+  }
+
+  function solve(model, opts = {}) {
+    const t0 = Date.now(), deadline = t0 + (opts.timeLimit || 8000);
+    const vars = model.order, n = vars.length, idx = Object.fromEntries(vars.map((v, j) => [v, j]));
+    const lb = vars.map(v => model.free.has(v) ? -Infinity : 0);
+    const ub = vars.map(() => Infinity);
+    vars.forEach((v, j) => {
+      const bd = model.bounds[v];
+      if (bd) { if (bd.lb !== undefined) lb[j] = model.free.has(v) ? bd.lb : Math.max(lb[j], bd.lb); if (bd.ub !== undefined) ub[j] = bd.ub; }
+      if (model.bin.has(v)) { lb[j] = Math.max(lb[j], 0); ub[j] = Math.min(ub[j], 1); }
+    });
+    const vec = terms => { const a = new Array(n).fill(0); for (const [v, c] of Object.entries(terms)) a[idx[v]] += c; return a; };
+    const rows = model.cons.map(c => ({ a: vec(c.terms), op: c.op, rhs: c.rhs }));
+    const objVec = vec(model.obj);
+    let c;
+    if (model.sense === 'target') { rows.push({ a: objVec, op: '=', rhs: model.target - model.objK }); c = new Array(n).fill(0); }
+    else c = model.sense === 'max' ? objVec : objVec.map(v => -v);
+    const P = { n, rows, c };
+    const isInt = vars.map(v => model.int.has(v) || model.bin.has(v));
+    const anyInt = isInt.some(Boolean);
+
+    let best = null, nodes = 0, status = 'optimal', relaxZ = null;
+    const stack = [{ lb, ub }];
+    while (stack.length) {
+      if (Date.now() > deadline || nodes > 200000) { status = 'limit'; break; }
+      const nd = stack.pop(); nodes++;
+      const r = solveLP(P, nd.lb, nd.ub, deadline);
+      if (r.status === 'limit') { status = 'limit'; break; }
+      if (r.status === 'unbounded') { if (nodes === 1) return { status: 'unbounded', nodes, ms: Date.now() - t0 }; continue; }
+      if (r.status !== 'optimal') { if (nodes === 1) return { status: 'infeasible', nodes, ms: Date.now() - t0 }; continue; }
+      if (nodes === 1) relaxZ = r.z;
+      if (best && r.z <= best.z + 1e-7 * Math.max(1, Math.abs(best.z))) continue;
+      let bj = -1, bf = 0;
+      if (anyInt) for (let j = 0; j < n; j++) if (isInt[j]) {
+        const f = Math.abs(r.x[j] - Math.round(r.x[j]));
+        if (f > 1e-6 && f > bf) { bf = f; bj = j; }
+      }
+      if (bj < 0) { best = r; if (model.sense === 'target') break; continue; }
+      const v = r.x[bj], fl = Math.floor(v), ce = Math.ceil(v);
+      const down = { lb: nd.lb, ub: nd.ub.slice() }; down.ub[bj] = fl;
+      const up = { lb: nd.lb.slice(), ub: nd.ub }; up.lb[bj] = ce;
+      if (v - fl < 0.5) stack.push(up, down); else stack.push(down, up);
+    }
+    if (!best) return { status: status === 'limit' ? 'limit' : 'infeasible', nodes, ms: Date.now() - t0 };
+    const clean = x => { const r = Math.abs(x) < 1e-9 ? 0 : x; const ri = Math.round(r); return Math.abs(r - ri) < Math.min(1e-6, 1e-9 * Math.max(1, Math.abs(r))) ? ri : r; };
+    const x = best.x.map((v, j) => isInt[j] ? Math.round(v) : clean(v));
+    const objective = objVec.reduce((s, a, j) => s + a * x[j], 0) + model.objK;
+    const cons = model.cons.map(cn => {
+      const lhs = Object.entries(cn.terms).reduce((s, [v, a]) => s + a * x[idx[v]], 0);
+      const slack = cn.op === '<=' ? cn.rhs - lhs : cn.op === '>=' ? lhs - cn.rhs : 0;
+      return { ...cn, lhs: clean(lhs), slack: clean(slack), binding: Math.abs(slack) < 1e-6 * Math.max(1, Math.abs(cn.rhs)) };
+    });
+    return { status: status === 'limit' ? 'feasible' : 'optimal', x, vars, objective: clean(objective), cons, nodes, ms: Date.now() - t0, anyInt, relaxZ };
+  }
+  return { parse, solve };
+})();
+if (typeof module !== 'undefined') module.exports = Engine;
+
+// ===== Problem library: chapters 67–71 (Winston, Excel Data Analysis & Business Modeling, 7th ed.) =====
+const Templates = (() => {
+  const T = [];
+  const sum = (coefs, vars) => coefs.map((c, i) => (c === 0 ? null : `${i && c >= 0 ? '+ ' : c < 0 ? '- ' : ''}${Math.abs(c) === 1 ? '' : Math.abs(c) + ' '}${vars[i]}`)).filter(Boolean).join(' ').replace(/^\+ /, '');
+  const add = (ch, id, title, expect, text) => T.push({ ch, id, title, expect, text: text.trim() + '\n' });
+
+  // ---------- Chapter 67: product mix ----------
+  const L = [6, 5, 4, 3, 2.5, 1.5], R = [3.2, 2.6, 1.5, 0.8, 0.7, 0.3], P = [6, 5.3, 5.4, 4.2, 3.8, 1.8], D = [960, 928, 1041, 977, 1084, 1055];
+  const x = [1, 2, 3, 4, 5, 6].map(i => 'x' + i), lab = x.map((v, i) => `label ${v} = Thuốc ${i + 1}`).join('\n');
+  add(67, '67-vd', 'Ví dụ: product mix 6 loại thuốc', 'Max 6.625,20 (khớp sách)', `
+# x1..x6 = số pound thuốc 1..6 sản xuất trong tháng
+max: ${sum(P, x)}
+Giờ công: ${sum(L, x)} <= 4500
+Nguyên liệu: ${sum(R, x)} <= 1600
+${x.map((v, i) => `${v} <= ${D[i]}   # nhu cầu`).join('\n')}
+${lab}`);
+  add(67, '67-1', 'Bài 1: mua thêm ≤ 500 giờ công (+$1/giờ)', 'Max 6.825,20', `
+# E = số giờ công mua thêm, mỗi giờ làm giảm lợi nhuận $1
+max: ${sum(P, x)} - E
+Giờ công: ${sum(L, x)} - E <= 4500
+Nguyên liệu: ${sum(R, x)} <= 1600
+E <= 500
+${x.map((v, i) => `${v} <= ${D[i]}`).join('\n')}
+${lab}
+label E = Giờ mua thêm`);
+  add(67, '67-2', 'Bài 2: mỗi thuốc tối thiểu 200', 'Vô nghiệm', `
+max: ${sum(P, x)}
+Giờ công: ${sum(L, x)} <= 4500
+Nguyên liệu: ${sum(R, x)} <= 1600
+${x.map((v, i) => `200 <= ${v} <= ${D[i]}`).join('\n')}
+${lab}`);
+  add(67, '67-3', 'Bài 3: 4 kỹ thuật viên, 3 loại chip', 'Max 1.208', `
+# A1 = số SP1 do KTV A làm, ... (chỉ các cặp làm được)
+max: 6 A1 + 10 A3 + 6 B1 + 7 B2 + 10 C3 + 7 D2
+Giờ KTV A: 2 A1 + 3 A3 <= 120
+Giờ KTV B: 2.5 B1 + 3 B2 <= 120
+Giờ KTV C: 4 C3 <= 120
+Giờ KTV D: 3.5 D2 <= 120
+Bán SP1: A1 + B1 <= 80
+Bán SP2: B2 + D2 <= 50
+Bán SP3: A3 + C3 <= 50`);
+  add(67, '67-4', 'Bài 4: chuột, bàn phím, joystick', 'Max 488.866,67', `
+max: 8 chuot + 11 banphim + 9 joystick
+Giờ công: 0.2 chuot + 0.3 banphim + 0.24 joystick <= 13000
+Giờ máy: 0.04 chuot + 0.055 banphim + 0.04 joystick <= 3000
+chuot <= 15000
+banphim <= 29000
+joystick <= 11000`);
+  add(67, '67-5', 'Bài 5: Jason – trang sức kim cương', 'Max 309.565,22', `
+max: 670 vongtay + 200 daychuyen + 100 bongtai
+Giờ công: 0.35 vongtay + 0.15 daychuyen + 0.05 bongtai <= 160
+Kim cương (oz): 1.2 vongtay + 0.75 daychuyen + 0.5 bongtai <= 800`);
+  const a = x.map(v => v + 'a'), b = x.map(v => v + 'b');
+  add(67, '67-6', 'Bài 6: giảm $1/pound phần vượt 400', 'Max 6.192', `
+# xNa = phần ≤ 400 pound (giá thường), xNb = phần vượt 400 (lợi nhuận −$1)
+max: ${sum(P, a)} + ${sum(P.map(p => +(p - 1).toFixed(2)), b)}
+Giờ công: ${sum(L, a)} + ${sum(L, b)} <= 4500
+Nguyên liệu: ${sum(R, a)} + ${sum(R, b)} <= 1600
+${a.map((v, i) => `${v} <= 400`).join('\n')}
+${a.map((v, i) => `Nhu cầu ${i + 1}: ${v} + ${b[i]} <= ${D[i]}`).join('\n')}`);
+  add(67, '67-7', 'Bài 7: tìm phương án lãi đúng $1 tỷ', 'Mục tiêu = 1.000.000.000', `
+# Dùng "target": giống ô Value Of trong Solver
+target 1000000000: ${sum(P, x)}
+${lab}`);
+  add(67, '67-8', 'Bài 8: Shoeco (số nguyên)', 'Max 2.600', `
+max: 40 giay1 + 25 giay2 + 30 giay3
+Phút công: 40 giay1 + 20 giay2 + 30 giay3 <= 2400
+Phút máy: 45 giay1 + 25 giay2 + 26 giay3 <= 2400
+int giay1, giay2, giay3`);
+  add(67, '67-9', 'Bài 9: Woodco bàn ghế (số nguyên)', 'Max 11.050', `
+max: 250 ban + 150 ghe
+Gỗ: 22 ban + 18 ghe <= 1200
+Giờ thợ mộc: 14 ban + 8 ghe <= 600
+int ban, ghe`);
+
+  // ---------- Chapter 68: workforce ----------
+  const days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'], need = [17, 13, 15, 17, 9, 9, 12];
+  add(68, '68-vd', 'Ví dụ: Bank 24 – ca 5 ngày liên tiếp', 'Min 20 nhân viên (khớp sách)', `
+# s_T2 = số người bắt đầu làm vào thứ Hai (làm 5 ngày liên tiếp)
+min: ${days.map(d => 's_' + d).join(' + ')}
+${days.map((d, i) => `Cần ${d}: ${[0, 1, 2, 3, 4].map(k => 's_' + days[(i - k + 7) % 7]).join(' + ')} >= ${need[i]}`).join('\n')}
+int s_T2..s_CN`.replace('int s_T2..s_CN', 'int ' + days.map(d => 's_' + d).join(', ')));
+  add(68, '68-3', 'Bài 3: tổng đài viên, ca 6 tiếng', 'Min 102', `
+# ca1 0–6h, ca2 6–12h, ca3 12–18h, ca4 18–24h
+min: ca1 + ca2 + ca3 + ca4
+0-4h: ca1 >= 12
+4-8h: ca1 + ca2 >= 16
+8-12h: ca2 >= 22
+12-16h: ca3 >= 30
+16-20h: ca3 + ca4 >= 68
+20-24h: ca4 >= 22
+int ca1, ca2, ca3, ca4`);
+  add(68, '68-5', 'Bài 5: Pine Valley – giao dịch viên', 'Min $2.940', `
+# F1: 8h–17h nghỉ trưa 12–13h; F2: 9h–18h nghỉ 13–14h; PT: bán thời gian 10–14h
+min: 300 F1 + 300 F2 + 60 PT
+8-9: F1 >= 4
+9-10: F1 + F2 >= 8
+10-11: F1 + F2 + PT >= 6
+11-12: F1 + F2 + PT >= 4
+12-1: F2 + PT >= 9
+1-2: F1 + PT >= 8
+2-3: F1 + F2 >= 5
+3-4: F1 + F2 >= 4
+4-5: F1 + F2 >= 4
+5-6: F2 >= 5
+PT <= 4
+int F1, F2, PT`);
+
+  // ---------- Chapter 69: transportation ----------
+  const plants = ['LA', 'ATL', 'NY'], reg = ['East', 'Mid', 'South', 'West'];
+  const cost = [[5, 3.5, 4.2, 2.2], [3.2, 2.6, 1.8, 4.8], [2.5, 3.1, 3.3, 5.4]], cap = [10000, 12000, 14000], dem = [9000, 6000, 6000, 13000];
+  const tv = (p, r) => `${p}_${r}`;
+  add(69, '69-vd', 'Ví dụ: vận chuyển thuốc 3 nhà máy → 4 vùng', 'Min $86.800 (khớp sách)', `
+min: ${plants.map((p, i) => reg.map((r, j) => `${cost[i][j]} ${tv(p, r)}`).join(' + ')).join(' + ')}
+${plants.map((p, i) => `Công suất ${p}: ${reg.map(r => tv(p, r)).join(' + ')} <= ${cap[i]}`).join('\n')}
+${reg.map((r, j) => `Nhu cầu ${r}: ${plants.map(p => tv(p, r)).join(' + ')} >= ${dem[j]}`).join('\n')}`);
+  const src = ['Chi', 'Dal', 'Mia'], city = ['Bos', 'Chi', 'Dal', 'LA', 'Mia'];
+  const dist = [[983, 0, 1205, 2112, 1390], [1815, 1205, 0, 801, 1332], [1539, 1390, 1369, 2757, 0]];
+  add(69, '69-1', 'Bài 1: truyền tải điện 3 nhà máy → 5 thành phố', 'Min $3.624,40', `
+# Đơn vị: nghìn kWh. Chi phí $4 / 1000 kWh / 100 dặm = 0.04 × khoảng cách
+min: ${src.map((s, i) => city.map((c, j) => `${+(0.04 * dist[i][j]).toFixed(2)} ${s}_${c}`).join(' + ')).join(' + ')}
+${src.map(s => `Công suất ${s}: ${city.map(c => `${s}_${c}`).join(' + ')} <= 70`).join('\n')}
+${city.map(c => `Cần ${c}: ${src.map(s => `${s}_${c}`).join(' + ')} >= 40`).join('\n')}`);
+  const price = [45, 40, 38, 36, 39, 34], tax = [.31, .4, .2, .4, .35, .18], vc = [8, 7, 6, 9, 7, 7];
+  const ship = [[3, 4, 5, 6, 7, 8], [5, 2, 6, 9, 10, 11], [4, 3, 1, 6, 8, 6], [5, 5, 7, 2, 5, 5], [6, 9, 6, 5, 3, 7], [7, 7, 8, 9, 10, 4]];
+  const pv = (i, j) => `p${i + 1}_s${j + 1}`;
+  add(69, '69-3', 'Bài 3: 6 nhà máy, lợi nhuận sau thuế', 'Max 420,55 triệu $', `
+# pI_sJ = triệu sản phẩm làm ở nhà máy I, bán ở vùng J
+# lợi nhuận/đv = (giá bán J − chi phí SX I − phí ship IJ) × (1 − thuế I)
+max: ${price.map((_, i) => price.map((pr, j) => `${+((pr - vc[i] - ship[i][j]) * (1 - tax[i])).toFixed(4)} ${pv(i, j)}`).join(' + ')).join(' + ')}
+${price.map((_, i) => `Công suất NM${i + 1}: ${price.map((_, j) => pv(i, j)).join(' + ')} <= 6`).join('\n')}
+${price.map((_, j) => `Nhu cầu vùng ${j + 1}: ${price.map((_, i) => pv(i, j)).join(' + ')} <= ${j + 1}`).join('\n')}`);
+  const W = ['N', 'C', 'S'], wc = [[5000, 7000, 10000], [7000, 5000, 6000], [10000, 6000, 5000]], wsup = [120, 120, 40], short = [6000, 5500, 9000];
+  add(69, '69-4', 'Bài 4: phân phối nước California', 'Min $1.580.000', `
+# tỷ gallon; thieu_X = lượng thiếu ở vùng X
+min: ${W.map((s, i) => W.map((d, j) => `${wc[i][j]} ${s}_${d}`).join(' + ')).join(' + ')} + ${W.map((d, j) => `${short[j]} thieu_${d}`).join(' + ')}
+${W.map((s, i) => `Nguồn ${s}: ${W.map(d => `${s}_${d}`).join(' + ')} <= ${wsup[i]}`).join('\n')}
+${W.map(d => `Nhu cầu ${d}: ${W.map(s => `${s}_${d}`).join(' + ')} + thieu_${d} = 100`).join('\n')}`);
+
+  // ---------- Chapter 70: capital budgeting ----------
+  const prj = [[928, 398, 180, 368, 111, 108, 123], [908, 151, 269, 248, 139, 86, 83], [801, 129, 189, 308, 56, 61, 23], [543, 275, 218, 220, 54, 70, 59], [944, 291, 252, 228, 123, 141, 70], [848, 80, 283, 285, 119, 84, 37], [545, 203, 220, 77, 54, 44, 42], [808, 150, 113, 143, 67, 101, 43], [638, 282, 141, 160, 37, 55, 64], [841, 214, 254, 355, 130, 72, 62], [664, 224, 271, 130, 51, 79, 58], [546, 225, 150, 33, 35, 107, 63], [699, 101, 218, 272, 43, 90, 71], [599, 255, 202, 70, 3, 75, 83], [903, 228, 351, 240, 60, 93, 80], [859, 303, 173, 431, 60, 90, 41], [748, 133, 427, 220, 59, 40, 39], [668, 197, 98, 214, 95, 96, 74], [888, 313, 278, 291, 66, 75, 74], [655, 152, 211, 134, 85, 59, 70]];
+  const yv = prj.map((_, i) => 'd' + (i + 1));
+  const capRows = ['Vốn năm 1', 'Vốn năm 2', 'Vốn năm 3', 'Lập trình viên năm 1', 'Lập trình viên năm 2', 'Lập trình viên năm 3'], capAv = [2500, 2800, 2900, 900, 900, 900];
+  const base70 = `# dN = 1 nếu làm dự án N, 0 nếu không (biến nhị phân)
+max: ${sum(prj.map(p => p[0]), yv)}
+${capRows.map((r, k) => `${r}: ${sum(prj.map(p => p[k + 1]), yv)} <= ${capAv[k]}`).join('\n')}
+bin d1..d20`;
+  add(70, '70-vd', 'Ví dụ: chọn 20 dự án phần mềm (nhị phân)', 'Max NPV 9.293 (khớp sách)', base70);
+  add(70, '70-vd2', 'Ví dụ: làm dự án 3 thì phải làm dự án 4', 'Max NPV 9.157', base70 + '\nNếu 3 thì 4: d3 - d4 <= 0');
+  add(70, '70-vd3', 'Ví dụ: tối đa 4 dự án trong 1–10', 'Max NPV 9.014 (khớp sách)', base70 + `\nTối đa 4 trong 1–10: ${yv.slice(0, 10).join(' + ')} <= 4`);
+  const n9 = [[14, 12, 3], [17, 54, 7], [17, 6, 6], [15, 6, 2], [40, 32, 35], [12, 6, 6], [14, 48, 4], [10, 36, 3], [12, 18, 3]], p9 = n9.map((_, i) => 'p' + (i + 1));
+  const b70 = `max: ${sum(n9.map(r => r[0]), p9)}
+Vốn năm 1: ${sum(n9.map(r => r[1]), p9)} <= 50
+Vốn năm 2: ${sum(n9.map(r => r[2]), p9)} <= 20
+bin p1..p9`;
+  add(70, '70-1a', 'Bài 1a: 9 dự án, làm trọn hoặc không', 'Max NPV 70', b70);
+  add(70, '70-1b', 'Bài 1b: làm dự án 4 thì phải làm dự án 5', 'Max NPV 55', b70 + '\nNếu 4 thì 5: p4 - p5 <= 0');
+  add(70, '70-6', 'Bài 6: ít đồng xu nhất để thối 92 cent', 'Min 6 đồng', `
+min: c1 + c5 + c10 + c25 + c50
+Tổng 92 cent: c1 + 5 c5 + 10 c10 + 25 c25 + 50 c50 = 92
+int c1, c5, c10, c25, c50`);
+
+  // ---------- Chapter 71: financial planning ----------
+  const loan = (P0, rate, n, begin, extra) => {
+    const r = rate / 12, g = +(1 + r).toFixed(10);
+    const lines = [];
+    for (let t = 1; t <= n; t++) {
+      const prev = t === 1 ? '' : ` - ${g} no${t - 1}`;
+      const pay = extra ? extra(t) : 'P';
+      const payTerm = begin ? `+ ${g} ${pay}` : `+ ${pay}`;
+      const rhs = t === 1 ? +(P0 * g).toFixed(6) : 0;
+      lines.push(`Tháng ${t}: no${t}${prev} ${payTerm} = ${rhs}`);
+    }
+    return lines;
+  };
+  add(71, '71-vd', 'Ví dụ: tính khoản trả hàng tháng (thay PMT)', 'Min P = 1.037,03 (khớp sách)', `
+# Vay $10.000, lãi 8%/năm, 10 kỳ trả cuối tháng. noT = dư nợ cuối tháng T
+# Phương trình: dư nợ cuối = dư nợ đầu × (1 + 0.08/12) − P
+min: P
+${loan(10000, 0.08, 10, false).join('\n')}
+no10 = 0
+free no1..no10
+label P = Khoản trả/tháng`);
+  add(71, '71-3', 'Bài 3: trả đầu tháng thay vì cuối tháng', 'Min P = 1.030,16', `
+# Trả đầu tháng: dư nợ cuối = (dư nợ đầu − P) × (1 + r)
+min: P
+${loan(10000, 0.08, 10, true).join('\n')}
+no10 = 0
+free no1..no10`);
+  {
+    const r = 0.10 / 12, g = +(1 + r).toFixed(10), ls = [];
+    for (let t = 1; t <= 60; t++) ls.push(`Tháng ${t}: no${t}${t > 1 ? ` - ${g} no${t - 1}` : ''} + ${t <= 30 ? 'H' : '2 H'} = ${t === 1 ? +(15000 * g).toFixed(6) : 0}`);
+    add(71, '71-1', 'Bài 1: vay mua xe $15.000, 60 tháng; tháng 1–30 trả nửa', 'Min H = 221,62', `
+# H = khoản trả tháng 1–30; tháng 31–60 trả 2H. Lãi 10%/năm
+min: H
+${ls.join('\n')}
+no60 = 0
+free no1..no60`);
+  }
+  add(71, '71-9', 'Bài 9: vay $50.000, 24 tháng, tăng $500 ở tháng 7, 13, 19', 'Min P = 1.588,34', `
+# Khoản trả tháng T = P + 500 × (số lần đã tăng)
+min: P
+${(() => { const r = 0.1 / 12, g = +(1 + r).toFixed(10), ls = []; for (let t = 1; t <= 24; t++) { const k = t >= 19 ? 3 : t >= 13 ? 2 : t >= 7 ? 1 : 0; ls.push(`Tháng ${t}: no${t}${t > 1 ? ` - ${g} no${t - 1}` : ''} + P = ${+((t === 1 ? 50000 * g : 0) - 500 * k).toFixed(6)}`); } return ls.join('\n'); })()}
+no24 = 0
+free no1..no24`);
+  {
+    const ls = [];
+    for (let t = 1; t <= 60; t++) {
+      const g = t <= 20 ? 1.1 : 1.05, work = t <= 40;
+      const rhs = +(g * ((work ? 500 * (t - 1) : 0) - (work ? 0 : 100000))).toFixed(6);
+      ls.push(`Năm ${t}: f${t}${t > 1 ? ` - ${g} f${t - 1}` : ''}${work ? ` - ${g} C` : ''} = ${rhs}`);
+    }
+    add(71, '71-vd2', 'Ví dụ: tiết kiệm hưu trí (đóng 40 năm, rút 20 năm)', 'Min C = 1.387,87 (khớp sách)', `
+# C = tiền đóng năm 1, mỗi năm tăng $500; rút $100.000/năm từ năm 41–60
+# fT = số dư cuối năm T = (số dư đầu + đóng − rút) × (1 + lãi). Lãi 10% năm 1–20, 5% sau đó
+# Số dư không âm (mặc định biến ≥ 0) nên không bao giờ hết tiền
+min: C
+${ls.join('\n')}`);
+  }
+  add(71, '71-7', 'Bài 7: quỹ học phí của Blair', 'Min $74.421,97', `
+# A0..A4: đầu tư 1 năm (6%); B0,B2,B4: 2 năm (14%); C3: 3 năm (18%); D0: 7 năm (65%)
+min: A0 + B0 + D0
+Năm 1: 1.06 A0 - A1 >= 0
+Năm 2: 1.06 A1 + 1.14 B0 - A2 - B2 >= 0
+Năm 3: 1.06 A2 - A3 - C3 >= 0
+Năm 4: 1.06 A3 + 1.14 B2 - A4 - B4 >= 24000
+Năm 5: 1.06 A4 >= 26000
+Năm 6: 1.14 B4 + 1.18 C3 >= 28000
+Năm 7: 1.65 D0 >= 30000`);
+  return T;
+})();
+if (typeof module !== 'undefined') module.exports = Templates;
+
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = v => (typeof v !== 'number' || !isFinite(v)) ? '–' : v.toLocaleString('vi-VN', { maximumFractionDigits: Math.abs(v) >= 1e6 ? 2 : 4 });
+const chs = [...new Set(Templates.map(t => t.ch))];
+const titles = {67:'Product mix',68:'Xếp lịch nhân sự',69:'Vận tải',70:'Chọn dự án',71:'Tài chính'};
+let cur = null, ch = 67;
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+
+function drawChips(){
+  $('chips').innerHTML = chs.map(c => `<button class="chip" data-ch="${c}" aria-pressed="${c===ch}" title="${titles[c]}">${c}</button>`).join('');
+  $('pick').innerHTML = Templates.filter(t => t.ch === ch).map(t => `<option value="${t.id}">${esc(t.id + ' · ' + t.title)}</option>`).join('');
+  if (cur && cur.ch === ch) $('pick').value = cur.id;
+}
+function load(id, keepText){
+  const t = Templates.find(t => t.id === id); if (!t) return;
+  cur = t; ch = t.ch; drawChips();
+  $('ptitle').textContent = `Chương ${t.ch} (${titles[t.ch]}) · ${t.title}`;
+  $('ref').textContent = 'Đáp án tham chiếu: ' + t.expect;
+  const draft = keepText ? store.get('draft:' + id) : null;
+  $('src').value = draft || t.text;
+  try { if (location.hash !== '#bai-' + id) history.replaceState(null, '', '#bai-' + id); } catch (e) {}
+  run();
+}
+
+function run(){
+  $('err').textContent = '';
+  let model;
+  try { model = Engine.parse($('src').value); }
+  catch(e){ $('err').textContent = e.message; $('out').innerHTML = '<p class="hint">Sửa lỗi cú pháp rồi bấm Giải.</p>'; return; }
+  const r = Engine.solve(model, { timeLimit: 10000 });
+  render(model, r);
+}
+
+function nameOf(m, v){ return m.names[v] ? `${m.names[v]} (${v})` : v; }
+
+function render(m, r){
+  const sense = m.sense === 'max' ? 'lớn nhất' : m.sense === 'min' ? 'nhỏ nhất' : 'bằng ' + fmt(m.target);
+  if (r.status === 'infeasible' || r.status === 'unbounded' || r.status === 'limit'){
+    const msg = {
+      infeasible: ['Vô nghiệm', 'Không có phương án nào thỏa mãn mọi ràng buộc. Excel sẽ báo <em>Solver could not find a feasible solution</em>. Hãy kiểm tra xem có ràng buộc nào mâu thuẫn nhau không, ví dụ yêu cầu tối thiểu vượt quá nguồn lực, hoặc thử nới vế phải.'],
+      unbounded: ['Không bị chặn', 'Mục tiêu có thể tăng hoặc giảm mãi không dừng. Excel sẽ báo <em>The Objective Cell values do not converge</em>. Thường do thiếu ràng buộc nguồn lực hoặc nhu cầu, hoặc khai báo <code>free</code> cho biến không nên âm.'],
+      limit: ['Quá thời gian', 'Bài quá lớn nên chưa tìm xong trong 10 giây. Hãy thử bớt biến nguyên.']
+    }[r.status];
+    $('out').innerHTML = `<span class="status no">${msg[0]}</span><p class="say">${msg[1]}</p>${steps(m)}`;
+    return;
+  }
+  const n = r.vars.length, maxAbs = Math.max(...r.x.map(Math.abs), 1e-12);
+  const nz = r.vars.map((v, j) => ({ v, x: r.x[j] })).filter(o => Math.abs(o.x) > 1e-9);
+  const shown = n <= 24 ? r.vars.map((v, j) => ({ v, x: r.x[j] })) : nz.slice(0, 24);
+  const tight = r.cons.filter(c => c.binding && c.op !== '='), loose = r.cons.filter(c => !c.binding);
+  const say = `Mục tiêu ${sense}: <b>${fmt(r.objective)}</b>. ` +
+    (nz.length ? `Phương án: ${nz.slice(0, 8).map(o => `${esc(nameOf(m, o.v))} = <b>${fmt(o.x)}</b>`).join('; ')}${nz.length > 8 ? `; và ${nz.length - 8} biến khác` : ''}; các biến còn lại bằng 0. ` : 'Mọi biến bằng 0. ') +
+    (tight.length ? `Ràng buộc đã dùng hết (chặt): ${tight.slice(0, 6).map(c => esc(c.name)).join(', ')}${tight.length > 6 ? '…' : ''}. Muốn tốt hơn thì phải nới chính các ràng buộc này. ` : '') +
+    (loose.length ? `Còn dư: ${loose.slice(0, 4).map(c => `${esc(c.name)} (dư ${fmt(c.slack)})`).join(', ')}${loose.length > 4 ? '…' : ''}.` : '');
+  const ok = cur && cmpRef(r.objective);
+  $('out').innerHTML = `
+    <span class="status">${r.status === 'optimal' ? 'Tối ưu' : 'Khả thi (chưa chứng minh tối ưu)'}</span>
+    ${ok ? '<span class="status" style="margin-left:6px">✓ khớp đáp án tham chiếu</span>' : ''}
+    <div class="big">${fmt(r.objective)}</div>
+    <div class="hint">${m.sense === 'target' ? 'Giá trị mục tiêu đạt được' : 'Giá trị mục tiêu ' + sense} · ${r.ms} ms${r.anyInt ? ` · ${r.nodes} nút nhánh cận` : ''}</div>
+    <p class="say">${say}</p>
+    <div class="plan">${shown.map(o => `<div class="pr"><span>${esc(nameOf(m, o.v))}</span><span class="t"><i style="width:${(Math.abs(o.x) / maxAbs * 100).toFixed(1)}%"></i></span><b>${fmt(o.x)}</b></div>`).join('')}</div>
+    ${n > shown.length ? `<p class="hint">Đang hiện ${shown.length} biến khác 0 đầu tiên. Bảng đầy đủ ở mục bên dưới.</p>` : ''}
+    <div class="bar"><button class="btn" id="copy">Sao chép kết quả (dán vào Excel)</button><span class="hint" id="copied"></span></div>
+    ${r.cons.length ? `<details open><summary>Ràng buộc (${r.cons.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Ràng buộc</th><th>Vế trái</th><th>Dấu</th><th>Vế phải</th><th>Dư</th></tr></thead><tbody>${
+      r.cons.map(c => `<tr><td>${esc(c.name)}</td><td class="n">${fmt(c.lhs)}</td><td>${c.op}</td><td class="n">${fmt(c.rhs)}</td><td class="n ${c.binding && c.op !== '=' ? 'tight' : ''}">${c.op === '=' ? '–' : c.binding ? 'chặt' : fmt(c.slack)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+    <details ${n > 24 ? '' : ''}><summary>Tất cả biến (${n})</summary><div class="scroll"><table><thead><tr><th>Biến</th><th>Giá trị</th><th>Hệ số mục tiêu</th></tr></thead><tbody>${
+      r.vars.map((v, j) => `<tr><td>${esc(nameOf(m, v))}${m.int.has(v) ? ' · int' : m.bin.has(v) ? ' · bin' : ''}</td><td class="n">${fmt(r.x[j])}</td><td class="n">${fmt(m.obj[v] || 0)}</td></tr>`).join('')}</tbody></table></div></details>
+    ${steps(m)}`;
+  $('copy').addEventListener('click', () => {
+    const tsv = ['Biến\tGiá trị', ...r.vars.map((v, j) => `${nameOf(m, v)}\t${r.x[j]}`), '', `Mục tiêu\t${r.objective}`].join('\n');
+    navigator.clipboard.writeText(tsv).then(() => $('copied').textContent = 'Đã sao chép', () => $('copied').textContent = 'Trình duyệt chặn sao chép');
+  });
+}
+
+function cmpRef(v){
+  const s = cur.expect.match(/-?[\d.]+(,\d+)?/); if (!s) return false;
+  const ref = parseFloat(s[0].replace(/\./g, '').replace(',', '.'));
+  return Math.abs(ref - v) <= Math.max(0.006, 1e-6 * Math.abs(ref));
+}
+
+function steps(m){
+  const vs = m.order, ints = vs.filter(v => m.int.has(v)), bins = vs.filter(v => m.bin.has(v));
+  const nb = Object.keys(m.bounds).length;
+  return `<details><summary>Nhập mô hình này vào Excel Solver</summary><ol class="steps">
+    <li>Mỗi biến một ô (${vs.length} ô thay đổi, ví dụ hàng 2). Mỗi hàng hệ số đặt bên dưới, cùng chiều.</li>
+    <li>Ô mục tiêu: <code>=SUMPRODUCT(ô biến, hệ số mục tiêu)</code>. Mỗi ràng buộc: <code>=SUMPRODUCT(ô biến, hệ số)</code> đặt cạnh vế phải.</li>
+    <li>Data → Solver → <b>Set Objective</b>: ô mục tiêu → chọn <b>${m.sense === 'max' ? 'Max' : m.sense === 'min' ? 'Min' : 'Value Of = ' + fmt(m.target)}</b>.</li>
+    <li><b>By Changing Variable Cells</b>: vùng ${vs.length} ô biến.</li>
+    <li><b>Add</b> ${m.cons.length} ràng buộc (gộp các dòng cùng dấu thành một vùng)${nb ? `, cộng ${nb} cận biến` : ''}${ints.length ? `, cộng <code>int</code> cho ${ints.length} biến` : ''}${bins.length ? `, cộng <code>bin</code> cho ${bins.length} biến` : ''}.</li>
+    <li>${m.free.size ? `Bỏ tick <b>Make Unconstrained Variables Non-Negative</b>, vì có biến được âm. Thêm ràng buộc ≥ 0 cho các biến còn lại.` : 'Tick <b>Make Unconstrained Variables Non-Negative</b>.'}</li>
+    <li>Solving Method: <b>Simplex LP</b>${ints.length || bins.length ? ', và trong Options đặt Integer Optimality = 0' : ''} → <b>Solve</b> → Keep Solver Solution. So kết quả với trang này.</li>
+  </ol></details>`;
+}
+
+drawChips();
+$('chips').addEventListener('click', e => { const b = e.target.closest('[data-ch]'); if (!b) return; ch = +b.dataset.ch; drawChips(); load($('pick').value); });
+$('pick').addEventListener('change', e => load(e.target.value));
+$('go').addEventListener('click', run);
+$('reset').addEventListener('click', () => { if (cur) { store.set('draft:' + cur.id, ''); $('src').value = cur.text; run(); } });
+$('blank').addEventListener('click', () => { $('src').value = '# Bài của bạn\nmax: 3 x + 5 y\nR1: x <= 4\nR2: 2 y <= 12\nR3: 3 x + 2 y <= 18\n'; $('ref').textContent = ''; cur = null; $('ptitle').textContent = 'Bài tự nhập'; run(); });
+$('src').addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); } });
+$('src').addEventListener('input', () => { if (cur) store.set('draft:' + cur.id, $('src').value); });
+function fromHash(){ const id = location.hash.replace(/^#bai-/, ''); load(Templates.some(t => t.id === id) ? id : '67-vd', true); }
+window.addEventListener('hashchange', fromHash);
+fromHash();
+}
+</script>
+</body>
+</html>
