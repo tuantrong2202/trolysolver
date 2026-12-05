@@ -882,7 +882,6 @@ function load(id, keepText){
   $('ref').textContent = 'Đáp án tham chiếu: ' + t.expect;
   const draft = keepText ? store.get('draft:' + id) : null;
   $('src').value = draft || t.text;
-  try { if (location.hash !== '#bai-' + id) history.replaceState(null, '', '#bai-' + id); } catch (e) {}
   run();
 }
 
