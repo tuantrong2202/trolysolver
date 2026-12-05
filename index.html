@@ -86,9 +86,16 @@ textarea{width:100%;min-height:420px;resize:vertical;border:1px solid var(--line
         <div class="log" id="ailog" role="status"></div>
       </div>
       <div>
-        <div class="field"><label for="key">Gemini API key (miễn phí)</label><input id="key" type="password" autocomplete="off" placeholder="AIza..."></div>
-        <div class="field"><label for="model">Model</label><select id="model"><option value="">Tự chọn (thử lần lượt)</option></select></div>
-        <p class="hint" style="margin:0">Lấy key miễn phí tại <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>. Key chỉ lưu trong trình duyệt của bạn và chỉ gửi tới Google. AI chỉ lập mô hình, còn phần giải vẫn chạy trên máy bạn, nên hãy đọc lại mô hình trước khi nộp. Không có key thì bấm "Sao chép prompt", dán vào ChatGPT/Gemini rồi dán kết quả vào ô Mô hình.</p>
+        <div class="field"><label for="prov">AI dùng để lập mô hình</label><select id="prov">
+          <option value="puter">Qwen qua Puter (miễn phí, không cần key)</option>
+          <option value="gemini">Gemini (dùng key miễn phí của bạn)</option></select></div>
+        <div id="gemBox" hidden>
+          <div class="field"><label for="key">Gemini API key</label><input id="key" type="password" autocomplete="off" placeholder="AIza..."></div>
+          <div class="field"><label for="model">Model</label><select id="model"><option value="">Tự chọn (thử lần lượt)</option></select></div>
+          <p class="hint" style="margin:0 0 8px">Lấy key tại <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>. Key chỉ lưu trong trình duyệt của bạn. Gemini đọc được cả ảnh đề.</p>
+        </div>
+        <p class="hint" style="margin:0" id="puterHint">Lần đầu bấm, Puter sẽ hiện hộp đăng nhập hoặc tạo tài khoản miễn phí (vài giây). Mỗi tài khoản có hạn mức AI miễn phí, chủ web không trả tiền. Qwen chỉ đọc chữ; đề là ảnh thì chọn Gemini.</p>
+        <p class="hint" style="margin:8px 0 0">AI chỉ lập mô hình, phần giải vẫn chạy trên máy bạn. Hãy đọc lại mô hình trước khi nộp. Cách khác: "Sao chép prompt" rồi dán vào ChatGPT/Gemini/Qwen Chat miễn phí.</p>
       </div>
     </div>
   </div>
@@ -830,6 +837,26 @@ let img = null; // {mime, data(base64), name}
 $('key').value = store2.get('gemkey');
 $('key').addEventListener('change', () => { store2.set('gemkey', $('key').value.trim()); listModels(); });
 $('model').addEventListener('change', () => store2.set('gemmodel', $('model').value));
+const prov = () => $('prov').value;
+$('prov').value = store2.get('prov') || 'puter';
+const showProv = () => { $('gemBox').hidden = prov() !== 'gemini'; $('puterHint').hidden = prov() !== 'puter'; };
+$('prov').addEventListener('change', () => { store2.set('prov', prov()); showProv(); if (prov() === 'gemini' && $('key').value) listModels(); });
+showProv();
+let puterP = null;
+function loadPuter(){
+  if (window.puter) return Promise.resolve(window.puter);
+  return puterP || (puterP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://js.puter.com/v2/';
+    s.onload = () => ok(window.puter); s.onerror = () => { puterP = null; no(new Error('Không tải được Puter.js (kiểm tra mạng)')); }; document.head.appendChild(s); }));
+}
+const QWEN = ['qwen/qwen3-235b-a22b-instruct-2507', 'qwen/qwen-plus-latest', 'qwen/qwen3-coder', 'qwen/qwen3-32b'];
+async function callPuter(model, msgs){
+  const pz = await loadPuter();
+  const res = await pz.ai.chat(msgs, { model, temperature: 0.1 });
+  const c = res?.message?.content ?? res?.text ?? res;
+  const txt = Array.isArray(c) ? c.map(x => x.text || '').join('') : String(c ?? '');
+  if (!txt.trim()) throw new Error('AI không trả về nội dung');
+  return txt;
+}
 const log = (t, bad) => { $('ailog').textContent = t; $('ailog').className = 'log' + (bad ? ' bad' : ''); };
 
 function setImg(file){
@@ -864,7 +891,7 @@ async function listModels(){
     log(`Key hợp lệ · ${models.length} model dùng được.`);
   } catch(e){ log('Không kiểm tra được key: ' + e.message + '. Kiểm tra lại key hoặc mạng.', true); }
 }
-if ($('key').value) listModels();
+if ($('key').value && prov() === 'gemini') listModels();
 
 function userParts(extra){
   const parts = [{ text: 'ĐỀ BÀI:\n' + ($('prob').value.trim() || '(xem ảnh)') + (extra ? '\n\n' + extra : '') }];
@@ -884,7 +911,37 @@ async function callGemini(model, key, contents){
 }
 const extract = t => { const m = t.match(/```(?:text|txt|lp)?\s*\n([\s\S]*?)```/); return (m ? m[1] : t).trim() + '\n'; };
 
+async function runPuter(){
+  if (!$('prob').value.trim()) { log(img ? 'Qwen chỉ đọc chữ. Đề là ảnh thì chọn Gemini, hoặc gõ/dán chữ của đề.' : 'Hãy dán đề bài.', true); $('prob').focus(); return; }
+  $('aigo').disabled = true;
+  try {
+    let lastErr = null;
+    for (const m of QWEN) {
+      try {
+        log(`Đang nhờ ${m} lập mô hình… (lần đầu có thể hiện hộp đăng nhập Puter)`);
+        let msgs = [{ role: 'system', content: SYS }, { role: 'user', content: 'ĐỀ BÀI:\n' + $('prob').value.trim() }];
+        let out = await callPuter(m, msgs), model = extract(out);
+        for (let k = 0; k < 2; k++) {
+          try { Engine.parse(model); break; }
+          catch(pe){ log(`Mô hình có lỗi cú pháp (${pe.message}), đang nhờ AI sửa…`);
+            msgs = msgs.concat([{ role: 'assistant', content: out }, { role: 'user', content: `Mô hình bị lỗi: "${pe.message}". Sửa lại cho đúng cú pháp, chỉ trả về khối \`\`\`text.` }]);
+            out = await callPuter(m, msgs); model = extract(out); }
+        }
+        applyModel(model, m); return;
+      } catch(e){ lastErr = e; const msg = String(e?.message || e?.error?.message || e); if (/cancel|closed|denied|auth/i.test(msg)) break; }
+    }
+    const em = String(lastErr?.message || lastErr?.error?.message || lastErr || 'không rõ');
+    log('AI lỗi: ' + em + (/cancel|closed|auth/i.test(em) ? '\nCần đăng nhập Puter (miễn phí) để dùng Qwen.' : /insufficient|funds|limit|quota/i.test(em) ? '\nTài khoản Puter này đã hết hạn mức miễn phí. Chọn Gemini hoặc dùng "Sao chép prompt".' : ''), true);
+  } finally { $('aigo').disabled = false; }
+}
+function applyModel(model, m){
+  $('src').value = model; cur = null; $('ref').textContent = ''; $('ptitle').textContent = `Mô hình do ${m} lập từ đề bài. Đọc lại trước khi dùng.`;
+  run();
+  log(`Xong, dùng ${m}. Mô hình nằm trong ô "Mô hình" bên dưới: kiểm tra số liệu và dấu, sửa nếu cần rồi bấm Giải lại.`);
+  $('h-model').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 $('aigo').addEventListener('click', async () => {
+  if (prov() === 'puter') return runPuter();
   const key = $('key').value.trim();
   if (!key) { log('Chưa có API key. Dán key Gemini miễn phí ở ô bên phải, hoặc dùng nút "Sao chép prompt".', true); $('key').focus(); return; }
   if (!$('prob').value.trim() && !img) { log('Hãy dán đề bài hoặc thêm ảnh đề.', true); $('prob').focus(); return; }
@@ -907,11 +964,7 @@ $('aigo').addEventListener('click', async () => {
             out = await callGemini(m, key, contents); model = extract(out);
           }
         }
-        $('src').value = model; cur = null; $('ref').textContent = ''; $('ptitle').textContent = `Mô hình do ${m} lập từ đề bài. Đọc lại trước khi dùng.`;
-        run();
-        log(`Xong, dùng ${m}. Mô hình nằm trong ô "Mô hình" bên dưới: kiểm tra số liệu và dấu rồi có thể sửa và bấm Giải lại.`);
-        $('h-model').scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return;
+        applyModel(model, m); return;
       } catch(e){ lastErr = e; if (![429, 404, 403, 400, 500, 503].includes(e.status)) break; }
     }
     log('AI lỗi: ' + (lastErr?.message || 'không rõ') + (lastErr?.status === 429 ? '\nHết lượt miễn phí của model này. Đợi 1 phút rồi thử lại hoặc chọn model khác.' : ''), true);
@@ -921,7 +974,7 @@ $('aigo').addEventListener('click', async () => {
 $('aicopy').addEventListener('click', () => {
   if (!$('prob').value.trim()) { log('Hãy dán đề bài trước (nếu đề là ảnh, đính kèm ảnh vào ChatGPT/Gemini cùng với prompt).', true); return; }
   const txt = SYS + '\n\nĐỀ BÀI:\n' + $('prob').value.trim();
-  navigator.clipboard.writeText(txt).then(() => log('Đã sao chép prompt. Dán vào ChatGPT hoặc Gemini (bản miễn phí), copy khối mô hình nó trả về, dán vào ô "Mô hình" rồi bấm Giải.'),
+  navigator.clipboard.writeText(txt).then(() => log('Đã sao chép prompt. Dán vào ChatGPT, Gemini hoặc Qwen Chat (bản miễn phí), copy khối mô hình nó trả về, dán vào ô "Mô hình" rồi bấm Giải.'),
     () => log('Trình duyệt chặn sao chép. Hãy mở trang qua link GitHub Pages rồi thử lại.', true));
 });
 
