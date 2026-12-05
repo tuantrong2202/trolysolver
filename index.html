@@ -30,25 +30,20 @@ button{font:inherit;cursor:pointer}
 .top{background:var(--g);color:#fff;padding:22px 0 18px}
 .top h1{font-size:clamp(28px,4vw,40px);font-weight:800;letter-spacing:-.01em}
 .top p{margin:6px 0 0;max-width:68ch;color:#d9f2e3}
-.lib{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
-.chip{border:1px solid #ffffff55;background:transparent;color:#fff;border-radius:999px;padding:8px 14px;min-height:40px}
-.chip[aria-pressed=true]{background:#fff;color:var(--g);border-color:#fff;font-weight:700}
-.lib select{flex:1 1 320px;min-height:44px;border-radius:10px;border:0;padding:0 12px;font:inherit;font-size:16px;background:#fff;color:#14201a}
+.lib{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;align-items:center}
+.chip{border:1px solid var(--line);background:var(--sheet);color:var(--ink);border-radius:999px;padding:8px 14px;min-height:40px}
+.chip[aria-pressed=true]{background:var(--g);color:#fff;border-color:var(--g);font-weight:700}
+.lib select{flex:1 1 320px;min-height:44px;border-radius:10px;border:1px solid var(--line);padding:0 12px;font:inherit;font-size:16px;background:#fff;color:#14201a}
 </style>
 <header class="top">
   <div class="wrap">
     <h1>Trợ lý Solver</h1>
-    <p>Giải bài tối ưu tuyến tính và số nguyên ngay trên trình duyệt, cho kết quả giống Excel Solver (Simplex LP). Không gọi AI, không tốn token, chạy được cả khi offline.</p>
-    <div class="lib" role="group" aria-label="Thư viện bài">
-      <span>Chương:</span>
-      <div id="chips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
-      <select id="pick" aria-label="Chọn bài"></select>
-    </div>
+    <p>Giải bài tối ưu giống Excel Solver: dán đề cho AI lập mô hình, hoặc điền số vào bảng. Phần giải chạy ngay trên trình duyệt của bạn.</p>
   </div>
 </header>
 
 <style>
-.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px;padding-block:20px}
+.main{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding-block:20px}
 @media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
 .card{background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:16px}
 .card h2{font-size:20px;margin-bottom:10px}
@@ -62,7 +57,7 @@ textarea{width:100%;min-height:420px;resize:vertical;border:1px solid var(--line
 <style>
 .ai{margin-top:20px}
 .ai summary{cursor:pointer}.ai details[open] summary{margin-bottom:10px}
-.ai textarea{min-height:150px;font:15px/1.55 "Be Vietnam Pro",system-ui,sans-serif}
+.ai textarea{min-height:170px;font:15px/1.55 "Be Vietnam Pro",system-ui,sans-serif}
 .ai-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:16px}
 @media(max-width:800px){.ai-row{grid-template-columns:minmax(0,1fr)}}
 .field{display:grid;gap:4px;margin-bottom:10px;font-size:14px}
@@ -81,7 +76,7 @@ textarea{width:100%;min-height:420px;resize:vertical;border:1px solid var(--line
 .btn.sm{min-height:38px;padding:0 12px;font-size:14px}
 table.grid{border-collapse:separate;border-spacing:4px;width:auto;margin:0}
 table.grid th,table.grid td{border:0;padding:0;font-size:13px;color:var(--mut);font-weight:500;white-space:nowrap}
-table.grid td:first-child{padding-right:8px}
+table.grid td:first-child,table.grid th:first-child{padding-right:8px;white-space:normal;min-width:110px;max-width:180px}
 .fi{width:96px;min-height:38px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;font-size:15px;background:light-dark(#fbfdfb,#101912);color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
 .fi.t{text-align:left;width:150px}.fi.s{width:64px}
 select.fi{width:64px;text-align:left}
@@ -92,6 +87,23 @@ table.grid tr.obj .fi{border-color:var(--g);background:var(--gsoft)}
 .lf{display:grid;gap:4px;font-size:14px}.lf .fi{width:100%;text-align:left}
 .ferr{color:var(--bad);font-weight:600;white-space:pre-wrap;margin-top:8px}
 </style>
+<section class="wrap ai" aria-labelledby="h-ai">
+  <div class="card">
+    <h2 id="h-ai">Dán đề bài, AI tự lập mô hình và giải</h2>
+    <p class="hint" style="margin:0 0 10px">Miễn phí, không cần đăng nhập. Dán nguyên văn đề tiếng Việt hoặc tiếng Anh, hoặc dán ảnh chụp đề (Ctrl+V).</p>
+    <textarea id="prob" aria-label="Đề bài" placeholder="Ví dụ: Một tiệm bánh làm bánh mì, bánh ngọt và bánh kem, lời 3$, 5$, 12$ mỗi cái. Mỗi ngày có 60 kg bột, 50 giờ công..."></textarea>
+    <div class="drop"><label class="btn" for="img" style="display:inline-flex;align-items:center">Thêm ảnh đề</label><input id="img" type="file" accept="image/*" hidden><span class="hint" id="imgname">Hoặc dán ảnh chụp đề vào ô trên.</span><img id="imgprev" alt="" hidden></div>
+    <div class="bar"><button class="btn pri" id="aigo">Giải bài này</button></div>
+    <div class="log" id="ailog" role="status"></div>
+    <details class="keyopt"><summary class="hint">Trạm miễn phí báo hết lượt? Dùng key Gemini riêng</summary>
+      <div id="gemBox" style="max-width:420px;margin-top:8px">
+        <div class="field"><label for="key">Key Gemini riêng</label><input id="key" type="password" autocomplete="off" placeholder="AIza..."></div>
+        <div class="field"><label for="model">Model</label><select id="model"><option value="">Tự chọn (thử lần lượt)</option></select></div>
+        <p class="hint" style="margin:0">Lấy miễn phí tại <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>. Key chỉ lưu trong trình duyệt của bạn.</p>
+      </div>
+    </details>
+  </div>
+</section>
 <section class="wrap fm" aria-labelledby="h-fm">
   <div class="card">
     <h2 id="h-fm">Nhập bằng bảng</h2>
@@ -100,46 +112,24 @@ table.grid tr.obj .fi{border-color:var(--g);background:var(--gsoft)}
     <p class="hint" id="fdesc" style="margin:4px 0 0"></p>
     <div class="exs" id="fexs"></div>
     <div id="fbody"></div>
-    <div class="bar"><button class="btn pri" id="fgo">Tìm phương án tối ưu</button><span class="hint">Bảng được chuyển thành mô hình ở ô "Mô hình" bên dưới rồi giải ngay trên máy bạn.</span></div>
+    <div class="bar"><button class="btn pri" id="fgo">Tìm phương án tối ưu</button><span class="hint">Giải ngay trên máy bạn, kết quả hiện bên dưới.</span></div>
     <div class="ferr" id="ferr" role="alert"></div>
   </div>
 </section>
-<section class="wrap ai" aria-labelledby="h-ai">
-  <details class="card" open><summary><h2 id="h-ai" style="display:inline">Dán đề bài, AI lập mô hình</h2> <span class="hint">miễn phí, không cần đăng nhập</span></summary>
-    <div class="ai-row">
-      <div>
-        <textarea id="prob" aria-label="Đề bài" placeholder="Dán nguyên văn đề, tiếng Việt hoặc tiếng Anh. Ví dụ: Một tiệm bánh làm bánh mì, bánh ngọt, bánh kem, lời 3$, 5$, 12$ mỗi cái..."></textarea>
-        <div class="drop"><label class="btn" for="img" style="display:inline-flex;align-items:center">Thêm ảnh đề</label><input id="img" type="file" accept="image/*" hidden><span class="hint" id="imgname">Có thể dán ảnh chụp đề (Ctrl+V vào ô đề) hoặc chọn ảnh.</span><img id="imgprev" alt="" hidden></div>
-        <div class="bar">
-          <button class="btn pri" id="aigo">AI lập mô hình &amp; giải</button>
-          <button class="btn" id="aicopy">Sao chép prompt (dùng ChatGPT/Gemini free)</button>
-        </div>
-        <div class="log" id="ailog" role="status"></div>
-      </div>
-      <div>
-                <div id="gemBox">
-          <div class="field"><label for="key">Key Gemini riêng (không bắt buộc)</label><input id="key" type="password" autocomplete="off" placeholder="AIza..."></div>
-          <div class="field"><label for="model">Model</label><select id="model"><option value="">Tự chọn (thử lần lượt)</option></select></div>
-          <p class="hint" style="margin:0 0 8px">Để trống là dùng trạm miễn phí chung của web. Nếu trạm báo hết lượt, có thể dán key Gemini của riêng bạn (lấy tại <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>, chỉ lưu trong trình duyệt). AI đọc được cả ảnh đề.</p>
-        </div>
-        <p class="hint" style="margin:8px 0 0">AI chỉ lập mô hình, phần giải vẫn chạy trên máy bạn. Hãy đọc lại mô hình trước khi nộp. Không có key: bấm "Sao chép prompt" rồi dán vào ChatGPT, Gemini hoặc Qwen Chat bản miễn phí.</p>
-      </div>
+
+<section class="wrap" style="margin-top:20px"><div class="card libcard"><h2>Bài mẫu trong sách (chương 67–71)</h2>
+    <div class="lib" role="group" aria-label="Thư viện bài">
+      <span class="hint">Chương:</span>
+      <div id="chips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+      <select id="pick" aria-label="Chọn bài"></select>
     </div>
-  </details>
-</section>
+</div></section>
 <main class="wrap main">
-  <section class="card" aria-labelledby="h-model">
-    <h2 id="h-model">Mô hình</h2>
-    <div class="hint" id="ptitle"></div>
-    <textarea id="src" spellcheck="false" aria-label="Mô hình bài toán"></textarea>
-    <div class="bar">
-      <button class="btn pri" id="go">Giải (Ctrl+Enter)</button>
-      <button class="btn" id="reset">Khôi phục đề mẫu</button>
-      <button class="btn" id="blank">Bài mới</button>
-      <span class="hint" id="ref"></span>
-    </div>
-    <div class="err" id="err" role="alert"></div>
-  </section>
+  <div hidden>
+    <span id="h-model"></span><span id="ptitle"></span>
+    <textarea id="src" spellcheck="false" aria-hidden="true"></textarea>
+    <button id="go"></button><button id="reset"></button><button id="blank"></button><span id="ref"></span><div id="err"></div>
+  </div>
 
 <style>
 .status{display:inline-block;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700;background:var(--gsoft);color:var(--g2)}
@@ -164,7 +154,7 @@ code{font-family:"JetBrains Mono",monospace;font-size:13px;background:var(--gsof
 </style>
   <section class="card" aria-labelledby="h-res" aria-live="polite">
     <h2 id="h-res">Kết quả</h2>
-    <div id="out"><p class="hint">Chọn một bài ở trên hoặc gõ mô hình của bạn, rồi bấm Giải.</p></div>
+    <div id="out"><p class="hint">Dán đề, chọn bài mẫu hoặc điền bảng ở trên.</p></div>
   </section>
 </main>
 
@@ -176,43 +166,7 @@ code{font-family:"JetBrains Mono",monospace;font-size:13px;background:var(--gsof
 .help ul{margin:0;padding-left:18px}
 footer{color:var(--mut);font-size:13px;padding-bottom:28px}
 </style>
-<section class="wrap help" aria-labelledby="h-help">
-  <div class="card">
-    <div>
-      <h3 id="h-help">Cách viết mô hình</h3>
-      <pre># dòng chú thích bắt đầu bằng #
-max: 6 x1 + 5.3 x2        # hoặc min:
-Giờ công: 6 x1 + 5 x2 &lt;= 4500
-Nguyên liệu: 3.2 x1 + 2.6 x2 &lt;= 1600
-x1 &lt;= 960                  # cận của 1 biến
-200 &lt;= x2 &lt;= 928          # cận 2 phía
-int x1, x2                 # biến nguyên
-bin d1..d20                # biến 0/1
-free no1..no10             # biến được âm
-label x1 = Thuốc 1         # tên hiển thị
-target 1000: 6 x1 + 5 x2   # như "Value Of"</pre>
-    </div>
-    <div>
-      <h3>Giống Excel Solver ở đâu</h3>
-      <ul>
-        <li>Mọi biến mặc định ≥ 0, giống ô <em>Make Unconstrained Variables Non-Negative</em>. Muốn biến được âm thì khai báo <code>free</code>.</li>
-        <li>Phần tuyến tính giải bằng simplex hai pha, phần số nguyên giải bằng nhánh cận, tương đương Simplex LP với Integer Optimality 0%.</li>
-        <li><code>int</code>, <code>bin</code> tương ứng ràng buộc int, bin trong Solver.</li>
-        <li>Báo <b>vô nghiệm</b> khi Solver nói "could not find a feasible solution", và <b>không bị chặn</b> khi Solver nói "values do not converge".</li>
-        <li>Mọi phép tính chạy trên máy bạn, không gửi dữ liệu đi đâu.</li>
-      </ul>
-    </div>
-    <div>
-      <h3>Mẹo lập mô hình</h3>
-      <ul>
-        <li>Mỗi ô thay đổi (changing cell) trong Excel là một biến ở đây.</li>
-        <li>Mỗi dòng SUMPRODUCT có <code>&lt;=</code>, <code>&gt;=</code> hoặc <code>=</code> là một ràng buộc. Đặt tên trước dấu <code>:</code> để dễ đọc kết quả.</li>
-        <li>Khi hệ số dính liền tên biến, viết có dấu cách: <code>2 e1</code>, vì <code>2e1</code> sẽ bị hiểu là 20.</li>
-        <li>Bài tài chính (chương 71): đặt biến dư nợ hay số dư cho từng kỳ rồi nối các kỳ bằng ràng buộc <code>=</code>.</li>
-      </ul>
-    </div>
-  </div>
-</section>
+
 <footer class="wrap">Bài mẫu lấy từ Winston, <em>Microsoft Excel Data Analysis and Business Modeling</em> (7th ed.), chương 67–71. Đáp án tham chiếu đã đối chiếu với sách hoặc với bộ giải HiGHS.</footer>
 
 <script>
@@ -936,7 +890,7 @@ function run(){
   $('err').textContent = '';
   let model;
   try { model = Engine.parse($('src').value); }
-  catch(e){ $('err').textContent = e.message; $('out').innerHTML = '<p class="hint">Sửa lỗi cú pháp rồi bấm Giải.</p>'; return; }
+  catch(e){ $('out').innerHTML = `<span class="status no">Chưa giải được</span><p class="say">AI viết mô hình chưa đúng (${esc(e.message)}). Bấm "Giải bài này" lần nữa, hoặc viết đề rõ hơn.</p>`; return; }
   const r = Engine.solve(model, { timeLimit: 10000 });
   render(model, r);
 }
@@ -1124,8 +1078,8 @@ async function runProxy(){
 function applyModel(model, m){
   $('src').value = model; cur = null; $('ref').textContent = ''; $('ptitle').textContent = `Mô hình do ${m} lập từ đề bài. Đọc lại trước khi dùng.`;
   run();
-  log(`Xong, dùng ${m}. Mô hình nằm trong ô "Mô hình" bên dưới: kiểm tra số liệu và dấu, sửa nếu cần rồi bấm Giải lại.`);
-  $('h-model').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  log(`Xong (AI: ${m}). Xem kết quả bên dưới; hãy so các con số trong bảng ràng buộc với đề trước khi dùng.`);
+  $('h-res').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 $('aigo').addEventListener('click', async () => {
   const key = $('key').value.trim();
@@ -1157,12 +1111,7 @@ $('aigo').addEventListener('click', async () => {
   } finally { $('aigo').disabled = false; }
 });
 
-$('aicopy').addEventListener('click', () => {
-  if (!$('prob').value.trim()) { log('Hãy dán đề bài trước (nếu đề là ảnh, đính kèm ảnh vào ChatGPT/Gemini cùng với prompt).', true); return; }
-  const txt = SYS + '\n\nĐỀ BÀI:\n' + $('prob').value.trim();
-  navigator.clipboard.writeText(txt).then(() => log('Đã sao chép prompt. Dán vào ChatGPT, Gemini hoặc Qwen Chat (bản miễn phí), copy khối mô hình nó trả về, dán vào ô "Mô hình" rồi bấm Giải.'),
-    () => log('Trình duyệt chặn sao chép. Hãy mở trang qua link GitHub Pages rồi thử lại.', true));
-});
+
 
 // ===== Nhập bằng bảng =====
 const FT = Forms.types; let ft = null, fobj = null;
