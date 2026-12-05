@@ -61,7 +61,7 @@ textarea{width:100%;min-height:420px;resize:vertical;border:1px solid var(--line
 </style>
 <style>
 .ai{margin-top:20px}
-.ai .card{border-color:var(--g);border-width:2px}
+.ai summary{cursor:pointer}.ai details[open] summary{margin-bottom:10px}
 .ai textarea{min-height:150px;font:15px/1.55 "Be Vietnam Pro",system-ui,sans-serif}
 .ai-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:16px}
 @media(max-width:800px){.ai-row{grid-template-columns:minmax(0,1fr)}}
@@ -72,9 +72,40 @@ textarea{width:100%;min-height:420px;resize:vertical;border:1px solid var(--line
 .log{font-size:14px;margin-top:8px;color:var(--mut);white-space:pre-wrap}
 .log.bad{color:var(--bad);font-weight:600}
 </style>
-<section class="wrap ai" aria-labelledby="h-ai">
+<style>
+.fm{margin-top:20px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.tab{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--sheet);color:var(--ink);font-weight:600}
+.tab[aria-selected=true]{background:var(--g);border-color:var(--g);color:#fff}
+.exs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.btn.sm{min-height:38px;padding:0 12px;font-size:14px}
+table.grid{border-collapse:separate;border-spacing:4px;width:auto;margin:0}
+table.grid th,table.grid td{border:0;padding:0;font-size:13px;color:var(--mut);font-weight:500;white-space:nowrap}
+table.grid td:first-child{padding-right:8px}
+.fi{width:96px;min-height:38px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;font-size:15px;background:light-dark(#fbfdfb,#101912);color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+.fi.t{text-align:left;width:150px}.fi.s{width:64px}
+select.fi{width:64px;text-align:left}
+table.grid tr.obj .fi{border-color:var(--g);background:var(--gsoft)}
+.chk{display:inline-flex;gap:6px;align-items:center;font-size:14px;min-height:38px}
+.chk input[type=checkbox]{width:20px;height:20px;accent-color:var(--g)}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;max-width:760px}
+.lf{display:grid;gap:4px;font-size:14px}.lf .fi{width:100%;text-align:left}
+.ferr{color:var(--bad);font-weight:600;white-space:pre-wrap;margin-top:8px}
+</style>
+<section class="wrap fm" aria-labelledby="h-fm">
   <div class="card">
-    <h2 id="h-ai">Dán đề bài, AI lập mô hình, web tự giải</h2>
+    <h2 id="h-fm">Nhập bằng bảng</h2>
+    <div class="tabs" role="tablist" id="ftabs"></div>
+    <h3 id="ftitle" style="font-size:18px"></h3>
+    <p class="hint" id="fdesc" style="margin:4px 0 0"></p>
+    <div class="exs" id="fexs"></div>
+    <div id="fbody"></div>
+    <div class="bar"><button class="btn pri" id="fgo">Tìm phương án tối ưu</button><span class="hint">Bảng được chuyển thành mô hình ở ô "Mô hình" bên dưới rồi giải ngay trên máy bạn.</span></div>
+    <div class="ferr" id="ferr" role="alert"></div>
+  </div>
+</section>
+<section class="wrap ai" aria-labelledby="h-ai">
+  <details class="card"><summary><h2 id="h-ai" style="display:inline">Tùy chọn: nhờ AI đọc đề dài</h2> <span class="hint">cần key Gemini miễn phí của bạn, hoặc sao chép prompt sang ChatGPT</span></summary>
     <div class="ai-row">
       <div>
         <textarea id="prob" aria-label="Đề bài" placeholder="Dán nguyên văn đề, tiếng Việt hoặc tiếng Anh. Ví dụ: Một tiệm bánh làm bánh mì, bánh ngọt, bánh kem, lời 3$, 5$, 12$ mỗi cái..."></textarea>
@@ -86,19 +117,15 @@ textarea{width:100%;min-height:420px;resize:vertical;border:1px solid var(--line
         <div class="log" id="ailog" role="status"></div>
       </div>
       <div>
-        <div class="field"><label for="prov">AI dùng để lập mô hình</label><select id="prov">
-          <option value="puter">Qwen qua Puter (miễn phí, không cần key)</option>
-          <option value="gemini">Gemini (dùng key miễn phí của bạn)</option></select></div>
-        <div id="gemBox" hidden>
+                <div id="gemBox">
           <div class="field"><label for="key">Gemini API key</label><input id="key" type="password" autocomplete="off" placeholder="AIza..."></div>
           <div class="field"><label for="model">Model</label><select id="model"><option value="">Tự chọn (thử lần lượt)</option></select></div>
           <p class="hint" style="margin:0 0 8px">Lấy key tại <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>. Key chỉ lưu trong trình duyệt của bạn. Gemini đọc được cả ảnh đề.</p>
         </div>
-        <p class="hint" style="margin:0" id="puterHint">Lần đầu bấm, Puter sẽ hiện hộp đăng nhập hoặc tạo tài khoản miễn phí (vài giây). Mỗi tài khoản có hạn mức AI miễn phí, chủ web không trả tiền. Qwen chỉ đọc chữ; đề là ảnh thì chọn Gemini.</p>
-        <p class="hint" style="margin:8px 0 0">AI chỉ lập mô hình, phần giải vẫn chạy trên máy bạn. Hãy đọc lại mô hình trước khi nộp. Cách khác: "Sao chép prompt" rồi dán vào ChatGPT/Gemini/Qwen Chat miễn phí.</p>
+        <p class="hint" style="margin:8px 0 0">AI chỉ lập mô hình, phần giải vẫn chạy trên máy bạn. Hãy đọc lại mô hình trước khi nộp. Không có key: bấm "Sao chép prompt" rồi dán vào ChatGPT, Gemini hoặc Qwen Chat bản miễn phí.</p>
       </div>
     </div>
-  </div>
+  </details>
 </section>
 <main class="wrap main">
   <section class="card" aria-labelledby="h-model">
@@ -703,6 +730,183 @@ Năm 7: 1.65 D0 >= 30000`);
 })();
 if (typeof module !== 'undefined') module.exports = Templates;
 
+// ===== Nhập bằng bảng: 5 dạng bài -> sinh mô hình -> giải =====
+const Forms = (() => {
+  const num = v => { const s = String(v ?? '').trim().replace(/\s/g, ''); if (s === '') return null; const x = Number(s.replace(',', '.')); return isFinite(x) ? x : NaN; };
+  const id = (s, i, pre) => { const b = String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 18); return (pre || 'x') + (i + 1); };
+  const cleanName = s => String(s || '').replace(/[:#\n]/g, ' ').trim();
+  const term = (c, v) => `${c < 0 ? '- ' : '+ '}${Math.abs(c)} ${v}`;
+  const expr = (cs, vs) => { const t = cs.map((c, j) => (c ? term(c, vs[j]) : null)).filter(Boolean).join(' ').replace(/^\+ /, ''); return t || null; };
+  const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- generic matrix form (sản phẩm, xếp ca, chọn dự án) ----------
+  function matrix(cfg) {
+    return {
+      cfg, data: null,
+      load(ex) { this.data = JSON.parse(JSON.stringify(ex)); },
+      html() {
+        const d = this.data, c = this.cfg, n = d.cols.length;
+        const inp = (k, v, cls = '') => `<input class="fi ${cls}" data-k="${k}" value="${e(v ?? '')}" inputmode="${cls.includes('t') ? 'text' : 'decimal'}">`;
+        const sel = (k, v) => `<select class="fi" data-k="${k}">${['<=', '>=', '='].map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+        let h = `<div class="scroll"><table class="grid"><thead><tr><th>${e(c.colHead)}</th>${d.cols.map((col, j) => `<th>${inp(`c.${j}.n`, col.n, 't')}</th>`).join('')}<th>Dấu</th><th>${e(c.rhsHead)}</th></tr></thead><tbody>`;
+        h += `<tr class="obj"><td>${e(c.objLabel)}</td>${d.cols.map((col, j) => `<td>${inp(`c.${j}.c`, col.c)}</td>`).join('')}<td colspan="2" class="hint">${c.sense === 'max' ? 'Tối đa hóa' : 'Tối thiểu hóa'}</td></tr>`;
+        if (c.bounds) {
+          h += `<tr class="bd"><td>Tối thiểu <span class="hint">(trống = 0)</span></td>${d.cols.map((col, j) => `<td>${inp(`c.${j}.lo`, col.lo)}</td>`).join('')}<td colspan="2"></td></tr>`;
+          h += `<tr class="bd"><td>Tối đa / nhu cầu <span class="hint">(trống = không giới hạn)</span></td>${d.cols.map((col, j) => `<td>${inp(`c.${j}.hi`, col.hi)}</td>`).join('')}<td colspan="2"></td></tr>`;
+        }
+        d.rows.forEach((r, i) => {
+          h += `<tr><td>${inp(`r.${i}.n`, r.n, 't')}</td>${d.cols.map((_, j) => `<td>${inp(`r.${i}.a.${j}`, r.a[j])}</td>`).join('')}<td>${sel(`r.${i}.op`, r.op)}</td><td>${inp(`r.${i}.b`, r.b)}</td></tr>`;
+        });
+        h += `</tbody></table></div>`;
+        h += `<div class="bar"><button class="btn sm" data-act="addc">+ ${e(c.colWord)}</button><button class="btn sm" data-act="delc">− ${e(c.colWord)}</button><button class="btn sm" data-act="addr">+ ${e(c.rowWord)}</button><button class="btn sm" data-act="delr">− ${e(c.rowWord)}</button>`;
+        if (c.intToggle) h += `<label class="chk"><input type="checkbox" data-k="int" ${d.int ? 'checked' : ''}> ${e(c.intToggle)}</label>`;
+        if (c.maxPick) h += `<label class="chk">Chọn tối đa <input class="fi s" data-k="maxPick" value="${e(d.maxPick ?? '')}" inputmode="numeric"> ${e(c.colWord.toLowerCase())} <span class="hint">(trống = không giới hạn)</span></label>`;
+        return h + '</div>';
+      },
+      set(k, v) {
+        const d = this.data, p = k.split('.');
+        if (p[0] === 'int') d.int = v; else if (p[0] === 'maxPick') d.maxPick = v;
+        else if (p[0] === 'c') d.cols[+p[1]][p[2]] = v;
+        else if (p[2] === 'a') d.rows[+p[1]].a[+p[3]] = v; else d.rows[+p[1]][p[2]] = v;
+      },
+      act(a) {
+        const d = this.data;
+        if (a === 'addc') { d.cols.push({ n: `${this.cfg.colWord} ${d.cols.length + 1}`, c: '' }); d.rows.forEach(r => r.a.push('')); }
+        if (a === 'delc' && d.cols.length > 1) { d.cols.pop(); d.rows.forEach(r => r.a.pop()); }
+        if (a === 'addr') d.rows.push({ n: `${this.cfg.rowWord} ${d.rows.length + 1}`, a: d.cols.map(() => ''), op: this.cfg.defOp, b: '' });
+        if (a === 'delr' && d.rows.length) d.rows.pop();
+      },
+      model() {
+        const d = this.data, c = this.cfg, errs = [];
+        const vs = d.cols.map((col, j) => id(col.n, j, c.pre));
+        const cs = d.cols.map((col, j) => { const x = num(col.c); if (x === null || isNaN(x)) errs.push(`Thiếu hoặc sai hệ số mục tiêu của "${col.n}"`); return x || 0; });
+        const L = [`# Mô hình tạo từ bảng "${c.title}"`];
+        const ob = expr(cs, vs); if (!ob) errs.push('Hàm mục tiêu đang toàn số 0');
+        L.push(`${c.sense}: ${ob || '0 ' + vs[0]}`);
+        d.rows.forEach((r, i) => {
+          const a = d.cols.map((_, j) => { const x = num(r.a[j]); if (isNaN(x)) errs.push(`Ô "${r.n}" × "${d.cols[j].n}" không phải số`); return x || 0; });
+          const b = num(r.b); if (b === null || isNaN(b)) { errs.push(`Thiếu vế phải của "${r.n}"`); return; }
+          const ex = expr(a, vs); if (!ex) return;
+          L.push(`${cleanName(r.n) || 'R' + (i + 1)}: ${ex} ${r.op} ${b}`);
+        });
+        if (c.bounds) d.cols.forEach((col, j) => {
+          const lo = num(col.lo), hi = num(col.hi);
+          if (isNaN(lo) || isNaN(hi)) errs.push(`Cận của "${col.n}" không phải số`);
+          if (lo && hi !== null) L.push(`${lo} <= ${vs[j]} <= ${hi}`); else if (lo) L.push(`${vs[j]} >= ${lo}`); else if (hi !== null && !isNaN(hi)) L.push(`${vs[j]} <= ${hi}`);
+        });
+        const mp = num(d.maxPick); if (c.maxPick && mp !== null && !isNaN(mp)) L.push(`Số ${c.colWord.toLowerCase()} được chọn: ${vs.join(' + ')} <= ${mp}`);
+        if (c.varType === 'bin') L.push('bin ' + vs.join(', ')); else if (c.varType === 'int' || d.int) L.push('int ' + vs.join(', '));
+        d.cols.forEach((col, j) => L.push(`label ${vs[j]} = ${cleanName(col.n) || vs[j]}`));
+        return { text: L.join('\n') + '\n', errs };
+      }
+    };
+  }
+
+  // ---------- transportation ----------
+  function transport() {
+    return {
+      data: null,
+      load(ex) { this.data = JSON.parse(JSON.stringify(ex)); },
+      html() {
+        const d = this.data;
+        const inp = (k, v, t) => `<input class="fi ${t ? 't' : ''}" data-k="${k}" value="${e(v ?? '')}" inputmode="${t ? 'text' : 'decimal'}">`;
+        let h = `<div class="scroll"><table class="grid"><thead><tr><th>Chi phí / đơn vị: nguồn ↓ · đích →</th>${d.D.map((x, j) => `<th>${inp(`D.${j}.n`, x.n, 1)}</th>`).join('')}<th>Cung tối đa</th></tr></thead><tbody>`;
+        d.S.forEach((s, i) => { h += `<tr><td>${inp(`S.${i}.n`, s.n, 1)}</td>${d.D.map((_, j) => `<td>${inp(`C.${i}.${j}`, d.C[i][j])}</td>`).join('')}<td>${inp(`S.${i}.v`, s.v)}</td></tr>`; });
+        h += `<tr class="obj"><td>Nhu cầu (phải đáp ứng)</td>${d.D.map((x, j) => `<td>${inp(`D.${j}.v`, x.v)}</td>`).join('')}<td></td></tr></tbody></table></div>`;
+        h += `<div class="bar"><button class="btn sm" data-act="adds">+ Nguồn</button><button class="btn sm" data-act="dels">− Nguồn</button><button class="btn sm" data-act="addd">+ Đích</button><button class="btn sm" data-act="deld">− Đích</button>
+          <label class="chk"><input type="checkbox" data-k="max" ${d.max ? 'checked' : ''}> Ô trong bảng là lợi nhuận (tối đa hóa)</label>
+          <label class="chk"><input type="checkbox" data-k="int" ${d.int ? 'checked' : ''}> Lượng chở là số nguyên</label></div>`;
+        return h;
+      },
+      set(k, v) { const d = this.data, p = k.split('.'); if (p[0] === 'max' || p[0] === 'int') d[p[0]] = v; else if (p[0] === 'C') d.C[+p[1]][+p[2]] = v; else d[p[0]][+p[1]][p[2]] = v; },
+      act(a) {
+        const d = this.data;
+        if (a === 'adds') { d.S.push({ n: `Nguồn ${d.S.length + 1}`, v: '' }); d.C.push(d.D.map(() => '')); }
+        if (a === 'dels' && d.S.length > 1) { d.S.pop(); d.C.pop(); }
+        if (a === 'addd') { d.D.push({ n: `Đích ${d.D.length + 1}`, v: '' }); d.C.forEach(r => r.push('')); }
+        if (a === 'deld' && d.D.length > 1) { d.D.pop(); d.C.forEach(r => r.pop()); }
+      },
+      model() {
+        const d = this.data, errs = [], v = (i, j) => `s${i + 1}_d${j + 1}`, L = ['# Mô hình tạo từ bảng "Vận tải – phân phối"', `# sI_dJ = lượng chở từ nguồn I đến đích J`];
+        const terms = [];
+        d.S.forEach((s, i) => d.D.forEach((t, j) => { const c = num(d.C[i][j]); if (c === null) return; if (isNaN(c)) errs.push(`Ô ${s.n} → ${t.n} không phải số`); else terms.push(term(c, v(i, j))); }));
+        if (!terms.length) errs.push('Bảng chi phí đang trống');
+        L.push(`${d.max ? 'max' : 'min'}: ${terms.join(' ').replace(/^\+ /, '')}`);
+        const has = (i, j) => num(d.C[i][j]) !== null;
+        d.S.forEach((s, i) => { const b = num(s.v); if (b === null) return; const vs = d.D.map((_, j) => has(i, j) ? v(i, j) : null).filter(Boolean); if (vs.length) L.push(`Cung ${cleanName(s.n)}: ${vs.join(' + ')} <= ${b}`); });
+        d.D.forEach((t, j) => { const b = num(t.v); if (b === null) return; const vs = d.S.map((_, i) => has(i, j) ? v(i, j) : null).filter(Boolean); if (vs.length) L.push(`Cầu ${cleanName(t.n)}: ${vs.join(' + ')} >= ${b}`); });
+        const all = []; d.S.forEach((_, i) => d.D.forEach((_, j) => has(i, j) && all.push(v(i, j))));
+        if (d.int && all.length) L.push('int ' + all.join(', '));
+        d.S.forEach((s, i) => d.D.forEach((t, j) => has(i, j) && L.push(`label ${v(i, j)} = ${cleanName(s.n)} → ${cleanName(t.n)}`)));
+        return { text: L.join('\n') + '\n', errs };
+      }
+    };
+  }
+
+  // ---------- loan (financial planning) ----------
+  function loan() {
+    return {
+      data: null,
+      load(ex) { this.data = { ...ex }; },
+      html() {
+        const d = this.data, f = (k, lab, hint) => `<label class="lf"><span>${lab}</span><input class="fi" data-k="${k}" value="${e(d[k] ?? '')}" inputmode="decimal">${hint ? `<small class="hint">${hint}</small>` : ''}</label>`;
+        return `<div class="lgrid">${f('P', 'Số tiền vay')}${f('r', 'Lãi suất năm (%)')}${f('n', 'Số kỳ (tháng)')}${f('step', 'Khoản trả tăng thêm mỗi kỳ', 'ví dụ 50; trống = trả đều')}${f('balloon', 'Còn nợ lại cuối kỳ (balloon)', 'trống = trả hết')}
+          <label class="lf"><span>Thời điểm trả</span><select class="fi" data-k="when"><option value="end" ${d.when !== 'begin' ? 'selected' : ''}>Cuối mỗi tháng</option><option value="begin" ${d.when === 'begin' ? 'selected' : ''}>Đầu mỗi tháng</option></select></label></div>`;
+      },
+      set(k, v) { this.data[k] = v; }, act() {},
+      model() {
+        const d = this.data, errs = [], P = num(d.P), r = num(d.r), n = num(d.n), st = num(d.step) || 0, bal = num(d.balloon) || 0;
+        if (!P || isNaN(P)) errs.push('Thiếu số tiền vay'); if (r === null || isNaN(r)) errs.push('Thiếu lãi suất'); if (!n || isNaN(n) || n < 1 || n > 600 || n % 1) errs.push('Số kỳ phải là số nguyên 1–600');
+        if (errs.length) return { text: '', errs };
+        const g = +(1 + r / 1200).toFixed(12), beg = d.when === 'begin', L = [`# Vay ${P}, lãi ${r}%/năm, ${n} kỳ, trả ${beg ? 'đầu' : 'cuối'} tháng${st ? `, mỗi kỳ trả thêm ${st}` : ''}`, '# P = khoản trả kỳ 1; noT = dư nợ cuối kỳ T', 'min: P'];
+        for (let t = 1; t <= n; t++) {
+          const extra = st * (t - 1), prev = t === 1 ? '' : ` - ${g} no${t - 1}`, pc = beg ? g : 1;
+          const rhs = (t === 1 ? P * g : 0) - pc * extra;
+          L.push(`Kỳ ${t}: no${t}${prev} + ${pc} P = ${+rhs.toFixed(8)}`);
+        }
+        L.push(`no${n} = ${bal}`, `free no1..no${n}`, 'label P = Khoản trả kỳ 1');
+        return { text: L.join('\n') + '\n', errs };
+      }
+    };
+  }
+
+  // ---------- examples (Winston ch.67–71) ----------
+  const P67 = { cols: [['Thuốc 1', 6, 960], ['Thuốc 2', 5.3, 928], ['Thuốc 3', 5.4, 1041], ['Thuốc 4', 4.2, 977], ['Thuốc 5', 3.8, 1084], ['Thuốc 6', 1.8, 1055]].map(([n, c, hi]) => ({ n, c, lo: '', hi })),
+    rows: [{ n: 'Giờ công', a: [6, 5, 4, 3, 2.5, 1.5], op: '<=', b: 4500 }, { n: 'Nguyên liệu', a: [3.2, 2.6, 1.5, 0.8, 0.7, 0.3], op: '<=', b: 1600 }], int: false };
+  const days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'], need = [17, 13, 15, 17, 9, 9, 12];
+  const bank = { cols: days.map(d => ({ n: 'Bắt đầu ' + d, c: 1 })), rows: days.map((d, i) => ({ n: 'Cần ' + d, a: days.map((_, s) => ((i - s + 7) % 7 < 5 ? 1 : 0)), op: '>=', b: need[i] })) };
+  const prj = [[928, 398, 180, 368, 111, 108, 123], [908, 151, 269, 248, 139, 86, 83], [801, 129, 189, 308, 56, 61, 23], [543, 275, 218, 220, 54, 70, 59], [944, 291, 252, 228, 123, 141, 70], [848, 80, 283, 285, 119, 84, 37], [545, 203, 220, 77, 54, 44, 42], [808, 150, 113, 143, 67, 101, 43], [638, 282, 141, 160, 37, 55, 64], [841, 214, 254, 355, 130, 72, 62], [664, 224, 271, 130, 51, 79, 58], [546, 225, 150, 33, 35, 107, 63], [699, 101, 218, 272, 43, 90, 71], [599, 255, 202, 70, 3, 75, 83], [903, 228, 351, 240, 60, 93, 80], [859, 303, 173, 431, 60, 90, 41], [748, 133, 427, 220, 59, 40, 39], [668, 197, 98, 214, 95, 96, 74], [888, 313, 278, 291, 66, 75, 74], [655, 152, 211, 134, 85, 59, 70]];
+  const resN = ['Vốn năm 1', 'Vốn năm 2', 'Vốn năm 3', 'Lập trình viên năm 1', 'Lập trình viên năm 2', 'Lập trình viên năm 3'], resB = [2500, 2800, 2900, 900, 900, 900];
+  const n9 = [[14, 12, 3], [17, 54, 7], [17, 6, 6], [15, 6, 2], [40, 32, 35], [12, 6, 6], [14, 48, 4], [10, 36, 3], [12, 18, 3]];
+
+  const types = [
+    { key: 'sp', name: 'Sản phẩm', title: 'Kết hợp sản phẩm để lãi cao nhất', desc: 'Mỗi cột là một sản phẩm. Mỗi dòng nguồn lực ghi một đơn vị sản phẩm tốn bao nhiêu và tổng có sẵn bao nhiêu.',
+      f: () => matrix({ title: 'Sản phẩm', sense: 'max', colHead: 'Sản phẩm', colWord: 'Sản phẩm', rowWord: 'Nguồn lực', rhsHead: 'Có sẵn', objLabel: 'Lợi nhuận / đơn vị', bounds: true, intToggle: 'Số lượng phải là số nguyên', defOp: '<=', pre: 'x' }),
+      ex: [['Thuốc (ví dụ sách, 6.625,20)', P67],
+        ['Máy tính (bài 4)', { cols: [['Chuột', 8, 15000], ['Bàn phím', 11, 29000], ['Joystick', 9, 11000]].map(([n, c, hi]) => ({ n, c, lo: '', hi })), rows: [{ n: 'Giờ công', a: [0.2, 0.3, 0.24], op: '<=', b: 13000 }, { n: 'Giờ máy', a: [0.04, 0.055, 0.04], op: '<=', b: 3000 }] }],
+        ['Giày, số nguyên (bài 8)', { cols: [['Giày 1', 40], ['Giày 2', 25], ['Giày 3', 30]].map(([n, c]) => ({ n, c, lo: '', hi: '' })), rows: [{ n: 'Phút công', a: [40, 20, 30], op: '<=', b: 2400 }, { n: 'Phút máy', a: [45, 25, 26], op: '<=', b: 2400 }], int: true }]] },
+    { key: 'ca', name: 'Xếp ca nhân sự', title: 'Xếp ca để đủ người với chi phí thấp nhất', desc: 'Mỗi cột là một kiểu ca, hàng chi phí ghi lương mỗi người của ca đó. Mỗi dòng là một ngày hoặc khung giờ: điền 1 nếu ca đó có làm trong khung này, 0 nếu không, và số người cần ở cột cuối.',
+      f: () => matrix({ title: 'Xếp ca nhân sự', sense: 'min', colHead: 'Ca làm', colWord: 'Ca', rowWord: 'Khung giờ', rhsHead: 'Số người cần', objLabel: 'Chi phí / người', bounds: false, intToggle: 'Số người là số nguyên', defOp: '>=', pre: 'ca' }),
+      ex: [['Bank 24, ca 5 ngày (ví dụ sách, 20 người)', { ...bank, int: true }],
+        ['Tổng đài 4 ca 6 tiếng (bài 3)', { cols: ['0–6h', '6–12h', '12–18h', '18–24h'].map(n => ({ n: 'Ca ' + n, c: 1 })), rows: [['0–4h', [1, 0, 0, 0], 12], ['4–8h', [1, 1, 0, 0], 16], ['8–12h', [0, 1, 0, 0], 22], ['12–16h', [0, 0, 1, 0], 30], ['16–20h', [0, 0, 1, 1], 68], ['20–24h', [0, 0, 0, 1], 22]].map(([n, a, b]) => ({ n, a, op: '>=', b })), int: true }]] },
+    { key: 'vt', name: 'Vận tải – phân phối', title: 'Chở hàng từ nơi cung đến nơi cầu rẻ nhất', desc: 'Mỗi hàng là một nơi cung (nhà máy, kho), mỗi cột là một nơi cầu. Ô giữa là chi phí chở 1 đơn vị. Để trống ô nào thì tuyến đó không được dùng.',
+      f: () => transport(),
+      ex: [['Thuốc 3 nhà máy → 4 vùng (ví dụ sách, 86.800)', { S: [['LA', 10000], ['Atlanta', 12000], ['New York', 14000]].map(([n, v]) => ({ n, v })), D: [['East', 9000], ['Midwest', 6000], ['South', 6000], ['West', 13000]].map(([n, v]) => ({ n, v })), C: [[5, 3.5, 4.2, 2.2], [3.2, 2.6, 1.8, 4.8], [2.5, 3.1, 3.3, 5.4]] }],
+        ['Điện 3 nhà máy → 5 thành phố (bài 1)', { S: ['Chicago', 'Dallas', 'Miami'].map(n => ({ n, v: 70 })), D: ['Boston', 'Chicago', 'Dallas', 'Los Angeles', 'Miami'].map(n => ({ n, v: 40 })), C: [[983, 0, 1205, 2112, 1390], [1815, 1205, 0, 801, 1332], [1539, 1390, 1369, 2757, 0]].map(r => r.map(x => +(0.04 * x).toFixed(2))) }]] },
+    { key: 'da', name: 'Chọn dự án', title: 'Chọn dự án để tổng giá trị (NPV) cao nhất', desc: 'Mỗi cột là một dự án, mỗi dự án chỉ có làm (1) hoặc không làm (0). Mỗi dòng là một nguồn lực bị giới hạn (vốn, nhân sự…).',
+      f: () => matrix({ title: 'Chọn dự án', sense: 'max', colHead: 'Dự án', colWord: 'Dự án', rowWord: 'Nguồn lực', rhsHead: 'Giới hạn', objLabel: 'NPV', bounds: false, varType: 'bin', maxPick: true, defOp: '<=', pre: 'd' }),
+      ex: [['9 dự án, 2 năm vốn (bài 1, NPV 70)', { cols: n9.map((r, i) => ({ n: 'DA ' + (i + 1), c: r[0] })), rows: [{ n: 'Vốn năm 1', a: n9.map(r => r[1]), op: '<=', b: 50 }, { n: 'Vốn năm 2', a: n9.map(r => r[2]), op: '<=', b: 20 }] }],
+        ['20 dự án phần mềm (ví dụ sách, 9.293)', { cols: prj.map((r, i) => ({ n: 'DA ' + (i + 1), c: r[0] })), rows: resN.map((n, k) => ({ n, a: prj.map(r => r[k + 1]), op: '<=', b: resB[k] })) }]] },
+    { key: 'tc', name: 'Tài chính', title: 'Tính khoản trả mỗi kỳ của khoản vay', desc: 'Giống hàm PMT nhưng làm được cả khi khoản trả tăng dần, trả đầu kỳ hoặc còn khoản balloon cuối kỳ. Các bài tài chính khác (tiết kiệm hưu trí, quỹ học phí) có sẵn trong thư viện chương 71 ở trên.',
+      f: () => loan(),
+      ex: [['Vay 10.000, 8%, 10 tháng (ví dụ sách, 1.037,03)', { P: 10000, r: 8, n: 10, when: 'end' }],
+        ['Mua nhà 300.000, 6%, 240 tháng, balloon 40.000', { P: 300000, r: 6, n: 240, when: 'end', balloon: 40000 }],
+        ['Vay 10.000, trả tăng 50 mỗi tháng (bài 5)', { P: 10000, r: 8, n: 10, when: 'end', step: 50 }]] }
+  ];
+  return { types };
+})();
+if (typeof module !== 'undefined') module.exports = Forms;
+
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -837,26 +1041,6 @@ let img = null; // {mime, data(base64), name}
 $('key').value = store2.get('gemkey');
 $('key').addEventListener('change', () => { store2.set('gemkey', $('key').value.trim()); listModels(); });
 $('model').addEventListener('change', () => store2.set('gemmodel', $('model').value));
-const prov = () => $('prov').value;
-$('prov').value = store2.get('prov') || 'puter';
-const showProv = () => { $('gemBox').hidden = prov() !== 'gemini'; $('puterHint').hidden = prov() !== 'puter'; };
-$('prov').addEventListener('change', () => { store2.set('prov', prov()); showProv(); if (prov() === 'gemini' && $('key').value) listModels(); });
-showProv();
-let puterP = null;
-function loadPuter(){
-  if (window.puter) return Promise.resolve(window.puter);
-  return puterP || (puterP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://js.puter.com/v2/';
-    s.onload = () => ok(window.puter); s.onerror = () => { puterP = null; no(new Error('Không tải được Puter.js (kiểm tra mạng)')); }; document.head.appendChild(s); }));
-}
-const QWEN = ['qwen/qwen3-235b-a22b-instruct-2507', 'qwen/qwen-plus-latest', 'qwen/qwen3-coder', 'qwen/qwen3-32b'];
-async function callPuter(model, msgs){
-  const pz = await loadPuter();
-  const res = await pz.ai.chat(msgs, { model, temperature: 0.1 });
-  const c = res?.message?.content ?? res?.text ?? res;
-  const txt = Array.isArray(c) ? c.map(x => x.text || '').join('') : String(c ?? '');
-  if (!txt.trim()) throw new Error('AI không trả về nội dung');
-  return txt;
-}
 const log = (t, bad) => { $('ailog').textContent = t; $('ailog').className = 'log' + (bad ? ' bad' : ''); };
 
 function setImg(file){
@@ -891,7 +1075,7 @@ async function listModels(){
     log(`Key hợp lệ · ${models.length} model dùng được.`);
   } catch(e){ log('Không kiểm tra được key: ' + e.message + '. Kiểm tra lại key hoặc mạng.', true); }
 }
-if ($('key').value && prov() === 'gemini') listModels();
+if ($('key').value) listModels();
 
 function userParts(extra){
   const parts = [{ text: 'ĐỀ BÀI:\n' + ($('prob').value.trim() || '(xem ảnh)') + (extra ? '\n\n' + extra : '') }];
@@ -911,29 +1095,6 @@ async function callGemini(model, key, contents){
 }
 const extract = t => { const m = t.match(/```(?:text|txt|lp)?\s*\n([\s\S]*?)```/); return (m ? m[1] : t).trim() + '\n'; };
 
-async function runPuter(){
-  if (!$('prob').value.trim()) { log(img ? 'Qwen chỉ đọc chữ. Đề là ảnh thì chọn Gemini, hoặc gõ/dán chữ của đề.' : 'Hãy dán đề bài.', true); $('prob').focus(); return; }
-  $('aigo').disabled = true;
-  try {
-    let lastErr = null;
-    for (const m of QWEN) {
-      try {
-        log(`Đang nhờ ${m} lập mô hình… (lần đầu có thể hiện hộp đăng nhập Puter)`);
-        let msgs = [{ role: 'system', content: SYS }, { role: 'user', content: 'ĐỀ BÀI:\n' + $('prob').value.trim() }];
-        let out = await callPuter(m, msgs), model = extract(out);
-        for (let k = 0; k < 2; k++) {
-          try { Engine.parse(model); break; }
-          catch(pe){ log(`Mô hình có lỗi cú pháp (${pe.message}), đang nhờ AI sửa…`);
-            msgs = msgs.concat([{ role: 'assistant', content: out }, { role: 'user', content: `Mô hình bị lỗi: "${pe.message}". Sửa lại cho đúng cú pháp, chỉ trả về khối \`\`\`text.` }]);
-            out = await callPuter(m, msgs); model = extract(out); }
-        }
-        applyModel(model, m); return;
-      } catch(e){ lastErr = e; const msg = String(e?.message || e?.error?.message || e); if (/cancel|closed|denied|auth/i.test(msg)) break; }
-    }
-    const em = String(lastErr?.message || lastErr?.error?.message || lastErr || 'không rõ');
-    log('AI lỗi: ' + em + (/cancel|closed|auth/i.test(em) ? '\nCần đăng nhập Puter (miễn phí) để dùng Qwen.' : /insufficient|funds|limit|quota/i.test(em) ? '\nTài khoản Puter này đã hết hạn mức miễn phí. Chọn Gemini hoặc dùng "Sao chép prompt".' : ''), true);
-  } finally { $('aigo').disabled = false; }
-}
 function applyModel(model, m){
   $('src').value = model; cur = null; $('ref').textContent = ''; $('ptitle').textContent = `Mô hình do ${m} lập từ đề bài. Đọc lại trước khi dùng.`;
   run();
@@ -941,7 +1102,6 @@ function applyModel(model, m){
   $('h-model').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 $('aigo').addEventListener('click', async () => {
-  if (prov() === 'puter') return runPuter();
   const key = $('key').value.trim();
   if (!key) { log('Chưa có API key. Dán key Gemini miễn phí ở ô bên phải, hoặc dùng nút "Sao chép prompt".', true); $('key').focus(); return; }
   if (!$('prob').value.trim() && !img) { log('Hãy dán đề bài hoặc thêm ảnh đề.', true); $('prob').focus(); return; }
@@ -977,6 +1137,32 @@ $('aicopy').addEventListener('click', () => {
   navigator.clipboard.writeText(txt).then(() => log('Đã sao chép prompt. Dán vào ChatGPT, Gemini hoặc Qwen Chat (bản miễn phí), copy khối mô hình nó trả về, dán vào ô "Mô hình" rồi bấm Giải.'),
     () => log('Trình duyệt chặn sao chép. Hãy mở trang qua link GitHub Pages rồi thử lại.', true));
 });
+
+// ===== Nhập bằng bảng =====
+const FT = Forms.types; let ft = null, fobj = null;
+function fShow(key, exIdx){
+  ft = FT.find(t => t.key === key) || FT[0]; fobj = ft.f(); fobj.load(ft.ex[exIdx || 0][1]);
+  $('ftabs').innerHTML = FT.map(t => `<button class="tab" role="tab" data-ft="${t.key}" aria-selected="${t === ft}">${esc(t.name)}</button>`).join('');
+  $('ftitle').textContent = ft.title; $('fdesc').textContent = ft.desc;
+  $('fexs').innerHTML = ft.ex.map((x, i) => `<button class="btn sm" data-fex="${i}">Ví dụ: ${esc(x[0])}</button>`).join('');
+  fRender(); $('ferr').textContent = '';
+}
+function fRender(){ $('fbody').innerHTML = fobj.html(); }
+$('ftabs').addEventListener('click', ev => { const b = ev.target.closest('[data-ft]'); if (b) fShow(b.dataset.ft); });
+$('fexs').addEventListener('click', ev => { const b = ev.target.closest('[data-fex]'); if (b) { fShow(ft.key, +b.dataset.fex); fSolve(); } });
+$('fbody').addEventListener('input', ev => { const k = ev.target.dataset.k; if (k) fobj.set(k, ev.target.type === 'checkbox' ? ev.target.checked : ev.target.value); });
+$('fbody').addEventListener('change', ev => { const k = ev.target.dataset.k; if (k) fobj.set(k, ev.target.type === 'checkbox' ? ev.target.checked : ev.target.value); });
+$('fbody').addEventListener('click', ev => { const b = ev.target.closest('[data-act]'); if (b) { fobj.act(b.dataset.act); fRender(); } });
+function fSolve(scroll){
+  const m = fobj.model();
+  if (m.errs.length) { $('ferr').textContent = m.errs.slice(0, 5).join('\n'); return; }
+  $('ferr').textContent = '';
+  $('src').value = m.text; cur = null; $('ref').textContent = ''; $('ptitle').textContent = `Mô hình tạo từ bảng "${ft.name}". Có thể sửa trực tiếp rồi bấm Giải.`;
+  run();
+  if (scroll) $('h-res').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('fgo').addEventListener('click', () => fSolve(true));
+fShow('sp');
 
 drawChips();
 $('chips').addEventListener('click', e => { const b = e.target.closest('[data-ch]'); if (!b) return; ch = +b.dataset.ch; drawChips(); load($('pick').value); });
