@@ -105,7 +105,7 @@ table.grid tr.obj .fi{border-color:var(--g);background:var(--gsoft)}
   </div>
 </section>
 <section class="wrap ai" aria-labelledby="h-ai">
-  <details class="card"><summary><h2 id="h-ai" style="display:inline">Tùy chọn: nhờ AI đọc đề dài</h2> <span class="hint">cần key Gemini miễn phí của bạn, hoặc sao chép prompt sang ChatGPT</span></summary>
+  <details class="card" open><summary><h2 id="h-ai" style="display:inline">Dán đề bài, AI lập mô hình</h2> <span class="hint">miễn phí, không cần đăng nhập</span></summary>
     <div class="ai-row">
       <div>
         <textarea id="prob" aria-label="Đề bài" placeholder="Dán nguyên văn đề, tiếng Việt hoặc tiếng Anh. Ví dụ: Một tiệm bánh làm bánh mì, bánh ngọt, bánh kem, lời 3$, 5$, 12$ mỗi cái..."></textarea>
@@ -118,9 +118,9 @@ table.grid tr.obj .fi{border-color:var(--g);background:var(--gsoft)}
       </div>
       <div>
                 <div id="gemBox">
-          <div class="field"><label for="key">Gemini API key</label><input id="key" type="password" autocomplete="off" placeholder="AIza..."></div>
+          <div class="field"><label for="key">Key Gemini riêng (không bắt buộc)</label><input id="key" type="password" autocomplete="off" placeholder="AIza..."></div>
           <div class="field"><label for="model">Model</label><select id="model"><option value="">Tự chọn (thử lần lượt)</option></select></div>
-          <p class="hint" style="margin:0 0 8px">Lấy key tại <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>. Key chỉ lưu trong trình duyệt của bạn. Gemini đọc được cả ảnh đề.</p>
+          <p class="hint" style="margin:0 0 8px">Để trống là dùng trạm miễn phí chung của web. Nếu trạm báo hết lượt, có thể dán key Gemini của riêng bạn (lấy tại <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>, chỉ lưu trong trình duyệt). AI đọc được cả ảnh đề.</p>
         </div>
         <p class="hint" style="margin:8px 0 0">AI chỉ lập mô hình, phần giải vẫn chạy trên máy bạn. Hãy đọc lại mô hình trước khi nộp. Không có key: bấm "Sao chép prompt" rồi dán vào ChatGPT, Gemini hoặc Qwen Chat bản miễn phí.</p>
       </div>
@@ -1095,6 +1095,32 @@ async function callGemini(model, key, contents){
 }
 const extract = t => { const m = t.match(/```(?:text|txt|lp)?\s*\n([\s\S]*?)```/); return (m ? m[1] : t).trim() + '\n'; };
 
+const PROXY = 'https://trolysolver-ai.tuantrong2202.workers.dev';
+async function callProxy(contents){
+  const r = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ systemInstruction: { parts: [{ text: SYS }] }, contents }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  if (!j.text) throw new Error('AI không trả về nội dung');
+  return j;
+}
+async function runProxy(){
+  if (!$('prob').value.trim() && !img) { log('Hãy dán đề bài hoặc thêm ảnh đề.', true); $('prob').focus(); return; }
+  $('aigo').disabled = true;
+  try {
+    log('Đang nhờ AI lập mô hình… (thường mất 5–20 giây)');
+    let contents = [{ role: 'user', parts: userParts() }];
+    let j = await callProxy(contents), model = extract(j.text);
+    for (let k = 0; k < 2; k++) {
+      try { Engine.parse(model); break; }
+      catch(pe){ log(`Mô hình có lỗi cú pháp (${pe.message}), đang nhờ AI sửa…`);
+        contents = contents.concat([{ role: 'model', parts: [{ text: j.text }] }, { role: 'user', parts: [{ text: `Mô hình bị lỗi: "${pe.message}". Sửa lại cho đúng cú pháp, chỉ trả về khối \`\`\`text.` }] }]);
+        j = await callProxy(contents); model = extract(j.text); }
+    }
+    applyModel(model, j.model || 'Gemini');
+  } catch(e){
+    log('AI lỗi: ' + e.message + (e.status === 429 ? '\nĐang có nhiều người dùng, hết lượt miễn phí tạm thời. Đợi 1 phút rồi thử lại, hoặc dùng "Sao chép prompt".' : ''), true);
+  } finally { $('aigo').disabled = false; }
+}
 function applyModel(model, m){
   $('src').value = model; cur = null; $('ref').textContent = ''; $('ptitle').textContent = `Mô hình do ${m} lập từ đề bài. Đọc lại trước khi dùng.`;
   run();
@@ -1103,7 +1129,7 @@ function applyModel(model, m){
 }
 $('aigo').addEventListener('click', async () => {
   const key = $('key').value.trim();
-  if (!key) { log('Chưa có API key. Dán key Gemini miễn phí ở ô bên phải, hoặc dùng nút "Sao chép prompt".', true); $('key').focus(); return; }
+  if (!key) return runProxy();
   if (!$('prob').value.trim() && !img) { log('Hãy dán đề bài hoặc thêm ảnh đề.', true); $('prob').focus(); return; }
   store2.set('gemkey', key);
   if (!models.length) await listModels();
